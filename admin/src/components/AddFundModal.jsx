@@ -2,6 +2,7 @@ import Button from './ui/Button'
 import { useState } from 'react'
 import ModalDialog from './ModalDialog'
 import { apiPost } from '../utils/apiClient'
+import dogePilot from '../../../docs/doge-pilot-fund.example.json'
 
 /**
  * AddFundModal — create a new (exchange, pair) fund.
@@ -76,10 +77,21 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
   const [pair, setPair] = useState(EXCHANGE_FORMATS[initialExchange]?.defaultPair || '')
   const [totalAllocation, setTotalAllocation] = useState('5000')
   const [dryRun, setDryRun] = useState(true)
+  const [pilotSelected, setPilotSelected] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
 
   const fmt = EXCHANGE_FORMATS[exchange] || fallbackFormat
+  const pilotExists = exchanges.some(e => e.name === 'coinbase' && (e.pair === dogePilot.pair || e.productId === dogePilot.productId))
+  const pilotAvailable = exchangeNames.includes('coinbase') && !pilotExists
+  const choosePilot = () => {
+    setExchange('coinbase')
+    setPair(dogePilot.pair)
+    setTotalAllocation(String(dogePilot.totalAllocation))
+    setDryRun(true)
+    setPilotSelected(true)
+    setError(null)
+  }
 
   // When the exchange dropdown changes, re-format the existing pair value
   // to the new exchange's separator convention. This lets the operator type
@@ -120,12 +132,15 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
 
     setSubmitting(true)
     try {
-      const res = await apiPost(`/api/${exchange}/funds`, {
+      // Keep the exact same disabled paper-pilot request as the documented example.
+      // The server creates every fund stopped; this path never activates live mode.
+      const payload = pilotSelected ? dogePilot : {
         pair: trimmedPair,
         productId: trimmedPair,
         totalAllocation: allocation,
         dryRun,
-      })
+      }
+      const res = await apiPost(`/api/${exchange}/funds`, payload)
       if (!res.ok) {
         setError(res.error)
         setSubmitting(false)
@@ -155,6 +170,19 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {exchangeNames.includes('coinbase') && (
+          <div className="rounded-sm border border-gray-700 p-3 space-y-2">
+            <div className="text-sm font-medium text-white">DOGE-USD execution pilot</div>
+            <p className="text-xs text-gray-400">Prepare a stopped $100 paper fund with a fixed $100 deployment limit and fee estimate. No money moves.</p>
+            {pilotExists ? (
+              <p className="text-xs text-yellow-400">A DOGE-USD fund already exists. Review it instead of creating another.</p>
+            ) : pilotSelected ? (
+              <Button type="button" variant="quiet" size="md" touchTarget="always" disabled={submitting} onClick={() => setPilotSelected(false)}>Use custom settings</Button>
+            ) : (
+              <Button type="button" variant="secondary" size="md" touchTarget="always" disabled={submitting || !pilotAvailable} onClick={choosePilot}>Prepare $100 DOGE paper pilot</Button>
+            )}
+          </div>
+        )}
         <div>
           <label htmlFor="add-fund-exchange" className="block text-xs uppercase tracking-wider text-gray-400 mb-1">Exchange</label>
           <select
@@ -162,7 +190,7 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
             value={exchange}
             onChange={(e) => handleExchangeChange(e.target.value)}
             className="w-full min-h-11 bg-gray-900 border border-gray-700 rounded-sm px-3 py-2 text-white focus:border-blue-500 focus:outline-hidden"
-            disabled={submitting}
+            disabled={submitting || pilotSelected}
           >
             {exchangeNames.map((name) => (
               <option key={name} value={name}>{name}</option>
@@ -181,7 +209,7 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
             onChange={(e) => setPair(formatPairForExchange(e.target.value, exchange))}
             placeholder={fmt.placeholder}
             className="w-full min-h-11 bg-gray-900 border border-gray-700 rounded-sm px-3 py-2 text-white font-mono focus:border-blue-500 focus:outline-hidden"
-            disabled={submitting}
+            disabled={submitting || pilotSelected}
             autoComplete="off"
           />
           <div className="text-xs text-gray-400 mt-1">{fmt.hint}</div>
@@ -197,7 +225,7 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
             value={totalAllocation}
             onChange={(e) => setTotalAllocation(e.target.value)}
             className="w-full min-h-11 bg-gray-900 border border-gray-700 rounded-sm px-3 py-2 text-white font-mono focus:border-blue-500 focus:outline-hidden"
-            disabled={submitting}
+            disabled={submitting || pilotSelected}
           />
           <div className="text-xs text-gray-400 mt-1">Seeds <span className="font-mono">deposited capital</span> and <span className="font-mono">max deployed</span> for this fund. You can adjust both later in the fund's config.</div>
         </div>
@@ -209,7 +237,7 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
             checked={dryRun}
             onChange={(e) => setDryRun(e.target.checked)}
             className="w-4 h-4 bg-gray-900 border-gray-700 rounded-sm"
-            disabled={submitting}
+            disabled={submitting || pilotSelected}
           />
           <label htmlFor="addFundDryRun" className="text-sm text-gray-300">
             Start in dry-run mode (recommended)
