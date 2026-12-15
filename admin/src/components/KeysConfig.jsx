@@ -22,6 +22,22 @@ function getConnectionResult(testResult, exchangeName) {
     if (currency && Number(available) === 0) details += ` No ${currency} balance found on this account.`
   }
 
+  if (exchangeName === 'Coinbase') {
+    const permissions = testResult.keyPermissions
+    if (!permissions) {
+      details += ' Key permissions and portfolio scope could not be verified.'
+    } else {
+      details += ` Key permissions: View ${permissions.canView ? 'yes' : 'no'}, Trade ${permissions.canTrade ? 'yes' : 'no'}, Transfer ${permissions.canTransfer ? 'yes' : 'no'}.`
+      details += permissions.portfolioId
+        ? ` Portfolio: ${permissions.portfolioId}${permissions.portfolioType ? ` (${permissions.portfolioType})` : ''}.`
+        : ' No portfolio ID returned.'
+      if (permissions.canTransfer) details += ' Warning: transfer permission is enabled.'
+      if (!permissions.canView || !permissions.canTrade) details += ' Warning: required view/trade permission is missing.'
+      details += ' Confirm this portfolio is dedicated to the bot; connection alone does not prove isolation.'
+    }
+    details = details.trim()
+  }
+
   return { heading: `✓ Connected to ${exchangeName}`, details }
 }
 

@@ -144,7 +144,16 @@ module.exports = (app, deps) => {
       return res.json({ success: false, exchange, error: balance._error });
     }
 
-    res.json({ success: true, exchange, balance, quoteCurrency, productId });
+    // A balance read proves view connectivity, not trading permission or
+    // portfolio isolation. Keep those separate and mark failures as unknown.
+    let keyPermissions = undefined;
+    if (exchange === 'coinbase') {
+      keyPermissions = typeof adapter.getKeyPermissions === 'function'
+        ? await adapter.getKeyPermissions().catch(() => null)
+        : null;
+    }
+    res.json({ success: true, exchange, balance, quoteCurrency, productId,
+      ...(exchange === 'coinbase' ? { keyPermissions } : {}) });
   });
 
   // Delete keys for an exchange
