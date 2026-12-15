@@ -8,6 +8,7 @@
 
 const { DEFAULT_AGGRESSIVENESS_PRESETS, MERGE_PROXIMITY_BOUNDS } = require('./regime-preset-contract');
 const { DEFAULT_MAX_USDC_DEPLOYED } = require('./fund-defaults');
+const { DEFAULT_FEE_RATE_PER_SIDE, getDefaultFeeRatePerSide } = require('../shared/fee-defaults.mjs');
 const { createNotificationSettings, NOTIFICATION_DEFAULTS } = require('./config-settings/notification');
 const { createAggressivenessSettings } = require('./config-settings/aggressiveness');
 const { createBackupSettings, BACKUP_INTERVAL_BOUNDS } = require('./config-settings/backup');
@@ -163,6 +164,7 @@ const REGIME_DEFAULTS = {
   divergenceScalePct: 5,
 
   // Take-Profit
+  feeRate: DEFAULT_FEE_RATE_PER_SIDE, // Per-side decimal fee estimate; Coinbase resolves its own default.
   tpMult: 1.0,
   tpMinPercent: 2.0,
   tpMaxPercent: 15.0,
@@ -756,8 +758,8 @@ const resolveFundConfig = (globalConfig, fundBlock) => ({
  * @param {Object|undefined} fundBlock - Raw per-pair block
  * @returns {Object} Effective regime settings
  */
-const resolveRegimeConfig = (fundBlock) => {
-  const merged = { ...REGIME_DEFAULTS, ...(fundBlock?.regime || {}) };
+const resolveRegimeConfig = (fundBlock, exchange = '') => {
+  const merged = { ...REGIME_DEFAULTS, feeRate: getDefaultFeeRatePerSide(exchange), ...(fundBlock?.regime || {}) };
   // Migrate old config key from disk
   const _oldKey = 'max' + 'BtcExposure'; // constructed to avoid refactoring scripts
   if (_oldKey in merged) {
@@ -1298,7 +1300,7 @@ const getRegimeConfig = (exchange, pair) => {
   const block = config.exchanges?.[exchange] || {};
   const normalized = normalizeExchangeBlock(block);
   const resolvedPair = pair || Object.keys(normalized.pairs || {})[0];
-  return resolveRegimeConfig(normalized.pairs?.[resolvedPair]);
+  return resolveRegimeConfig(normalized.pairs?.[resolvedPair], exchange);
 };
 
 /**

@@ -117,7 +117,7 @@ const SNAPSHOT_GLOBAL_KEYS = Object.freeze([
  * SNAPSHOT_GLOBAL_KEYS.length` fails CI the moment a field is added to
  * DEFAULTS / REGIME_DEFAULTS / GLOBAL_DEFAULTS without bumping it.
  */
-const CONFIG_SNAPSHOT_FIELD_REVISION = 128;
+const CONFIG_SNAPSHOT_FIELD_REVISION = 129;
 
 /**
  * Copy only the allowlisted, defined keys of `source`, in allowlist order (so
@@ -154,7 +154,7 @@ const buildConfigSnapshot = (config) => {
       }
       // The pair key IS the fund identity; never let it drift from productId.
       fund.productId = fundBlock?.productId ?? pair;
-      fund.regime = pickAllowed(resolveRegimeConfig(fundBlock), SNAPSHOT_REGIME_KEYS);
+      fund.regime = pickAllowed(resolveRegimeConfig(fundBlock, exchange), SNAPSHOT_REGIME_KEYS);
       pairs[pair] = fund;
     }
     // An exchange with no live funds is represented by its absence, which is
@@ -288,11 +288,11 @@ const validateConfigSnapshot = (snapshot) => {
  * @param {Object} globalConfig - The reconstructed `global` block
  * @returns {{fund: Object, regime: Object}}
  */
-const resolveOverrideBaseline = (baseBlock, pair, globalConfig) => {
+const resolveOverrideBaseline = (baseBlock, pair, globalConfig, exchange = '') => {
   const basePair = isPlainObject(baseBlock?.pairs) ? baseBlock.pairs[pair] : undefined;
   return {
     fund: resolveFundConfig(globalConfig, basePair),
-    regime: resolveRegimeConfig(basePair),
+    regime: resolveRegimeConfig(basePair, exchange),
   };
 };
 
@@ -308,7 +308,7 @@ const minimizeReconstructedTarget = (target, base) => {
   for (const [exchange, block] of Object.entries(pruned.exchanges || {})) {
     const baseBlock = isPlainObject(base.exchanges?.[exchange]) ? base.exchanges[exchange] : null;
     for (const [pair, fund] of Object.entries(block.pairs || {})) {
-      const baseline = resolveOverrideBaseline(baseBlock, pair, pruned.global);
+      const baseline = resolveOverrideBaseline(baseBlock, pair, pruned.global, exchange);
       for (const key of Object.keys(fund)) {
         if (key !== 'regime' && key !== 'productId' && isDeepStrictEqual(fund[key], baseline.fund[key])) delete fund[key];
       }
@@ -388,7 +388,7 @@ const reconstructConfigOverride = ({ snapshot: archivedSnapshot, baseConfig, des
   for (const [exchange, { pairs }] of Object.entries(snapshot.exchanges)) {
     const baseBlock = isPlainObject(base.exchanges?.[exchange]) ? base.exchanges[exchange] : null;
     for (const pair of Object.keys(pairs)) {
-      const baseline = resolveOverrideBaseline(baseBlock, pair, target.global).fund;
+      const baseline = resolveOverrideBaseline(baseBlock, pair, target.global, exchange).fund;
       const targetFund = target.exchanges[exchange].pairs[pair];
       for (const [key, offValue] of Object.entries(CONSOLIDATION_OFF)) {
         if (!(key in targetFund) && !isConsolidationOff(key, baseline[key])) targetFund[key] = offValue;

@@ -629,6 +629,7 @@
  * @property {number} divergenceScalePct - Price divergence % from avg cost at which liquidity factor reaches cap (default: 5)
  *
  * Take-Profit Parameters
+ * @property {number} [feeRate] - Estimated fee per side as a decimal (exchange-specific default)
  * @property {number} tpMult - TP distance multiplier (default: 1.0)
  * @property {number} tpMinPercent - Minimum TP percentage (default: 2.0)
  * @property {number} tpMaxPercent - Maximum TP percentage (default: 15.0)

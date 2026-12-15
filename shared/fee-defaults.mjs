@@ -7,3 +7,11 @@
  * so an explicit 0 (zero-fee) is honored consistently.
  */
 export const DEFAULT_FEE_RATE_PER_SIDE = 0.001;
+
+// Conservative Coinbase Intro-tier estimate: exits can execute as taker.
+// This is a configurable estimate, not a live fee-tier lookup.
+export const COINBASE_DEFAULT_FEE_RATE_PER_SIDE = 0.009;
+
+export const getDefaultFeeRatePerSide = (exchange) => exchange === 'coinbase'
+  ? COINBASE_DEFAULT_FEE_RATE_PER_SIDE
+  : DEFAULT_FEE_RATE_PER_SIDE;

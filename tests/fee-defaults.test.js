@@ -45,3 +45,31 @@ describe('fallback fee rate (shared/fee-defaults)', () => {
     assert.ok(Math.abs(zero - 1000) < 1e-6, `zero-fee basis ${zero} should equal entry notional 1000`);
   });
 });
+
+describe('exchange-specific regime fee configuration', () => {
+  const { resolveRegimeConfig, validateRegimeConfig } = require('../src/config-utils');
+  const { getDefaultFeeRatePerSide } = require('../shared/fee-defaults.mjs');
+
+  it('uses a conservative Coinbase estimate without changing other exchanges', () => {
+    assert.equal(getDefaultFeeRatePerSide('coinbase'), 0.009);
+    assert.equal(resolveRegimeConfig({}, 'coinbase').feeRate, 0.009);
+    assert.equal(resolveRegimeConfig({}, 'gemini').feeRate, 0.001);
+    assert.equal(resolveRegimeConfig({}, 'cryptocom').feeRate, 0.001);
+  });
+
+  it('preserves explicit fee overrides, including zero', () => {
+    for (const feeRate of [0, 0.005, 0.0075]) {
+      assert.equal(resolveRegimeConfig({ regime: { feeRate } }, 'coinbase').feeRate, feeRate);
+      assert.equal(validateRegimeConfig({ feeRate }).valid, true);
+    }
+    for (const feeRate of [-0.001, 0.9, Infinity, NaN, '0.009']) {
+      assert.equal(validateRegimeConfig({ feeRate }).valid, false);
+    }
+  });
+
+  it('includes the resolved Coinbase fee in simulated entry cost', async () => {
+    const config = baseConfig({ feeRate: resolveRegimeConfig({}, 'coinbase').feeRate });
+    const basis = await bodyBasisFor(config);
+    assert.ok(Math.abs(basis - 1009) < 1e-6, `Coinbase entry basis ${basis} should include 0.9% fee`);
+  });
+});
