@@ -43,6 +43,8 @@ async function startBrowserFixture() {
     for (const file of ['server.js', 'package.json', 'ecosystem.config.cjs', 'config.example.json', 'src', 'shared']) {
       fs.cpSync(path.join(ROOT, file), path.join(dir, file), { recursive: true });
     }
+    fs.mkdirSync(path.join(dir, 'docs'));
+    fs.copyFileSync(path.join(ROOT, 'docs/doge-pilot-fund.example.json'), path.join(dir, 'docs/doge-pilot-fund.example.json'));
     fs.mkdirSync(path.join(dir, 'admin'));
     for (const file of ['src', 'public', 'index.html', 'package.json', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js']) {
       if (fs.existsSync(path.join(ROOT, 'admin', file))) fs.cpSync(path.join(ROOT, 'admin', file), path.join(dir, 'admin', file), { recursive: true });
