@@ -7,11 +7,16 @@
 function getEffectiveDeploymentCap(config) {
   const ceiling = config?.maxUsdcDeployed;
   const percent = config?.maxDeploymentPercent ?? 100;
+  const fixedLimit = config?.fixedDeploymentLimit ?? 0;
   if (!Number.isFinite(ceiling) || ceiling < 0 ||
+      !Number.isFinite(fixedLimit) || fixedLimit < 0 ||
       !Number.isInteger(percent) || percent < 0 || percent > 100) {
     return 0; // Fail closed if a malformed runtime config bypasses validation.
   }
-  return Math.floor((ceiling * percent / 100 + Number.EPSILON) * 100) / 100;
+  // A nonzero independent ceiling remains binding even when compounding or
+  // automatic sizing raises maxUsdcDeployed. Zero preserves legacy behavior.
+  const effective = Math.min(ceiling * percent / 100, fixedLimit || Infinity);
+  return Math.floor((effective + Number.EPSILON) * 100) / 100;
 }
 
 /**

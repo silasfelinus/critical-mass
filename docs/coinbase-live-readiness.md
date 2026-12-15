@@ -34,3 +34,13 @@ This is an operator checklist for an existing installation. None of the checks b
 ## 5. Human gate
 
 No live start until the operator has confirmed the intended portfolio, credential scope, quote currency, saved configuration, runtime mode, and acceptable risk limits. Verify the running version and preserve the old simulation. This checklist deliberately does not prescribe an investment allocation, entry price, or live order.
+
+## DOGE-USD $100 execution pilot
+
+Use a new fund, not the existing BTC simulation. The user-selected funded allocation and independent ceiling are both 100 USD. The example request in [doge-pilot-fund.example.json](doge-pilot-fund.example.json) is for the existing Add Fund API, not a replacement for the application's entire config.json. It creates a disabled dry-run fund; it does not authorize live trading.
+
+Coinbase product metadata observed on 2026-12-15: DOGE-USD spot, base increment 0.1 DOGE, base minimum 0.1 DOGE, quote/price increment 0.00001 USD, quote minimum 1 USD. Recheck these at runtime; a visible product is not evidence of account eligibility. The Coinbase adapter floors both quantities and price ticks from fetched product details.
+
+Set the independent Fixed deployment limit to 100 in Risk Caps (in addition to deposited capital and normal deployment). The ordinary cap can grow with realized profits, but the new-buy ceiling will not follow it above 100. The limit is not a lifetime loss limit, does not liquidate existing holdings or cancel resting orders, and cannot replace a dedicated portfolio with only the pilot's funds. Automatic sizing and TP tuning are disabled in the example. Other strategy defaults are unchanged; this is an execution test, not a profitability prescription.
+
+Before any live activation, confirm that the portfolio ID returned by the bot's own key is the dedicated pilot portfolio, and verify its USD and DOGE balances. Do not accidentally expose the rest of the account or the BTC paper experiment. Use the existing operator authentication and normal Add Fund/Config UI, or submit the example to the authenticated Add Fund route. Do not create a second DOGE-USD fund if one already exists; inspect its state first.

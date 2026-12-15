@@ -180,6 +180,18 @@ describe('executeEntry sizing (#1233)', () => {
     assert.equal(calls.length, 0);
   });
 
+  it('respects a fixed pilot ceiling after the dynamic capital limit increases', async () => {
+    const { eng, calls } = await makeEngine({ config: {
+      maxUsdcDeployed: 5000, fixedDeploymentLimit: 100, feeRate: 0.009,
+      minOrderSizeUsdc: 10,
+    } });
+    eng._getPositionState().totalCostBasis = 85;
+    await eng._test.evaluateEntryTrigger();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], 14.86);
+    assert.ok(85 + calls[0][0] * 1.009 <= 100);
+  });
+
   it('floors a sub-minimum size at the minimum order size', async () => {
     const { eng, calls } = await makeEngine({ config: { baseSizeUsdc: 1, minOrderSizeUsdc: 20 } });
     await eng._test.evaluateEntryTrigger();

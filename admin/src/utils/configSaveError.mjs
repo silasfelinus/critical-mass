@@ -79,6 +79,7 @@ export const CONFIG_FIELD_LABELS = {
   baseSizeUsdc: 'Base Size',
   maxUsdcDeployed: 'Max Deployed',
   maxDeploymentPercent: 'Animal Deployment Limit %',
+  fixedDeploymentLimit: 'Fixed deployment limit',
   maxAssetExposure: 'Max Asset Exposure',
   totalAllocation: 'Allocation',
   minOrderSize: 'Min Order',
