@@ -163,7 +163,21 @@ describe('executeEntry sizing (#1233)', () => {
     const { eng, calls } = await makeEngine({ config: { maxUsdcDeployed: 15, minOrderSizeUsdc: 10 } });
     await eng._test.evaluateEntryTrigger();
     assert.equal(calls.length, 1);
-    assert.equal(calls[0][0], 15);
+    assert.equal(calls[0][0], 14.86, 'reserve Coinbase entry fees inside the $15 cap');
+  });
+
+  it('reserves estimated entry fees inside available wallet cash', async () => {
+    const { eng, calls } = await makeEngine({ balance: 20, config: { feeRate: 0.009 } });
+    await eng._test.evaluateEntryTrigger();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], 19.82);
+    assert.ok(calls[0][0] * 1.009 <= 20);
+  });
+
+  it('does not place an order when the cap cannot cover the minimum plus its fee', async () => {
+    const { eng, calls } = await makeEngine({ config: { maxUsdcDeployed: 10, minOrderSizeUsdc: 10, feeRate: 0.009 } });
+    await eng._test.evaluateEntryTrigger();
+    assert.equal(calls.length, 0);
   });
 
   it('floors a sub-minimum size at the minimum order size', async () => {
