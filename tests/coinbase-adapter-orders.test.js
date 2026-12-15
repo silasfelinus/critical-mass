@@ -320,3 +320,37 @@ describe('coinbase response-body boundary within timeout (issue #428)', () => {
     assert.equal(orderPosts, 1, 'a stalled placement body read must never trigger a second placement POST');
   });
 });
+
+describe('DOGE-USD limit order precision (mock exchange)', () => {
+  it('floors DOGE quantity and price to product increments for both sides', async () => {
+    const adapter = createCoinbaseAdapter(keysPath);
+    const requests = [];
+    global.fetch = async (url, options) => {
+      const endpoint = new URL(url).pathname;
+      if (endpoint === '/api/v3/brokerage/products/DOGE-USD') {
+        return { ok: true, status: 200, json: async () => ({
+          base_increment: '0.1', quote_increment: '0.00001',
+          base_min_size: '0.1', quote_min_size: '1', price: '0.04487',
+        }) };
+      }
+      assert.equal(endpoint, '/api/v3/brokerage/orders');
+      assert.equal(options.method, 'POST');
+      requests.push(JSON.parse(options.body));
+      return { ok: true, status: 200, json: async () => ({
+        success: true, success_response: { order_id: 'synthetic-doge-order' },
+      }) };
+    };
+    await adapter.placeLimitBuy('DOGE-USD', 222.29, 0.044879);
+    await adapter.placeLimitSell('DOGE-USD', 222.29, 0.045129);
+    assert.equal(requests.length, 2);
+    for (const [index, side, expectedPrice] of [[0, 'BUY', '0.04487'], [1, 'SELL', '0.04512']]) {
+      const request = requests[index];
+      assert.equal(request.product_id, 'DOGE-USD');
+      assert.equal(request.side, side);
+      const limit = request.order_configuration.limit_limit_gtc;
+      assert.equal(limit.base_size, '222.2');
+      assert.equal(limit.limit_price, expectedPrice);
+      assert.equal(limit.post_only, true);
+    }
+  });
+});

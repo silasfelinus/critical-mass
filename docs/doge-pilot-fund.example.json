@@ -1,0 +1,15 @@
+{
+  "pair": "DOGE-USD",
+  "productId": "DOGE-USD",
+  "totalAllocation": 100,
+  "dryRun": true,
+  "regime": {
+    "depositedCapital": 100,
+    "maxUsdcDeployed": 100,
+    "maxDeploymentPercent": 100,
+    "fixedDeploymentLimit": 100,
+    "feeRate": 0.009,
+    "sizeAutoManaged": false,
+    "tpAutoManaged": false
+  }
+}

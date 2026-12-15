@@ -64,6 +64,7 @@ const REGIME_FIELD_RULES = {
   depositedCapital: { type: 'number' },
   maxUsdcDeployed: { type: 'number' },
   maxDeploymentPercent: { type: 'number' },
+  fixedDeploymentLimit: { type: 'number' },
   maxDrawdownPercent: { type: 'number' },
   drawdownResetHours: { type: 'number' },
   entryOffsetBps: { type: 'number' },
@@ -332,6 +333,9 @@ const validateRegimeConfig = (config) => {
   if (config.maxUsdcDeployed !== undefined) {
     const err = validateMaxUsdcDeployed(config.maxUsdcDeployed);
     if (err) errors.push(err);
+  }
+  if (config.fixedDeploymentLimit !== undefined && (!Number.isFinite(config.fixedDeploymentLimit) || config.fixedDeploymentLimit < 0)) {
+    errors.push('fixedDeploymentLimit must be a finite number >= 0');
   }
   if (config.maxDeploymentPercent !== undefined && (!Number.isInteger(config.maxDeploymentPercent) || config.maxDeploymentPercent < 0 || config.maxDeploymentPercent > 100)) {
     errors.push('maxDeploymentPercent must be an integer from 0 to 100');
