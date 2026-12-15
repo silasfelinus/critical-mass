@@ -153,6 +153,53 @@ describe('startup booking of partially-filled open entries (issue #671)', () => 
     assert.equal((p.pendingEntryOrders || []).some(e => e.orderId === ORDER_ID), false, 'terminal fill retires the entry');
   });
 
+  for (const feeRate of [0.005, 0.009]) {
+    it(`conserves quantity, fee-inclusive cost and cycle count after restart at ${feeRate * 100}% fees`, async () => {
+      const first = { ...T1, netFee: 200 * feeRate };
+      const second = { ...T2, netFee: 300 * feeRate };
+      const fillSource = { fills: [first] };
+      const { eng } = makeEngine(`__teststartuppartial_fee_${feeRate}__`, fillSource);
+      eng._getConfig().feeRate = feeRate;
+      eng._getPositionState().pendingEntryOrders = [{
+        orderId: ORDER_ID, price: 50000, assetQty: 0.01, sizeUsdc: 500,
+        placedAt: Date.now() - 60000,
+      }];
+      const closeTo = (actual, expected, label) =>
+        assert.ok(Math.abs(actual - expected) < 1e-7, `${label}: got ${actual}, expected ${expected}`);
+      const checkPosition = (qty, cost) => {
+        const p = eng._getPositionState();
+        const bodies = bodiesFor(p);
+        // Higher fees can change TP prices and therefore merge proximity.
+        // The economic invariants are independent of how many bodies own the tranches.
+        closeTo(bodies.reduce((sum, body) => sum + body.assetQty, 0), qty, 'held quantity');
+        closeTo(bodies.reduce((sum, body) => sum + body.costBasis, 0), cost, 'held cost including actual fees');
+        closeTo(p.totalAsset, qty, 'aggregate quantity');
+        closeTo(p.totalCostBasis, cost, 'aggregate cost');
+        assert.equal(p.cycleBuys, 1, 'one exchange order counts once');
+      };
+
+      const result = await eng.start();
+      assert.equal(result.success, true, result.error);
+      checkPosition(0.004, 200 * (1 + feeRate));
+      fillSource.fills = [first, second];
+      const terminal = {
+        orderId: ORDER_ID, side: 'buy', status: 'FILLED', filledSize: 0.01,
+        filledValue: 500, averageFilledPrice: 50000, totalFees: 500 * feeRate,
+        isPartialFill: false,
+      };
+      await eng._test.handleOrderFill(terminal);
+      checkPosition(0.01, 500 * (1 + feeRate));
+      assert.equal(eng._getPositionState().pendingEntryOrders.some(e => e.orderId === ORDER_ID), false);
+      // Duplicate delivery must change neither cost nor quantity nor cycle count.
+      await eng._test.handleOrderFill(terminal);
+      checkPosition(0.01, 500 * (1 + feeRate));
+      const rows = eng.getFillLedger().getFillsForOrder(ORDER_ID);
+      assert.equal(rows.length, 2);
+      closeTo(rows.reduce((sum, row) => sum + row.netFee, 0), 500 * feeRate, 'ledger fees');
+      closeTo(rows.reduce((sum, row) => sum + row.size, 0), 0.01, 'ledger quantity');
+    });
+  }
+
   it('re-arms a restored saved entry with its saved adaptive stale window, or the longest window for a legacy row', async () => {
     for (const savedStaleMs of [777_000, undefined]) {
       const fillSource = { fills: [T1] };
