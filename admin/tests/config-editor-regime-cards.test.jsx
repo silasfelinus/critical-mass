@@ -84,3 +84,27 @@ it.each(['save', 'toggle'])('disables every extracted fund control while a %s is
   expect(fieldset.disabled).toBe(false)
   for (const control of controls) expect(control.matches(':disabled')).toBe(false)
 })
+
+it('reads Coinbase fee tier without saving or changing the estimate', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => ({
+    ok: true,
+    json: async () => String(url).endsWith('/spot-fee-tier')
+      ? { pricingTier: 'Intro', makerFeeRate: 0.005, takerFeeRate: 0.009, fetchedAt: '2026-12-15T00:00:00Z' }
+      : { presets: {} },
+  })))
+  render(<ConfigEditor config={{ productId: 'BTC-USD', regime: { feeRate: 0.001 } }} strategy="regime" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Check Coinbase fee tier' }))
+  await screen.findByText('Taker: 0.900%')
+  expect(screen.getByText('Maker: 0.500%')).toBeTruthy()
+  expect(screen.getByText(/Configured estimate is below an exchange fee rate/)).toBeTruthy()
+  expect(screen.getByLabelText('Fee rate per side (decimal)').value).toBe('0.001')
+  expect(fetch.mock.calls.some(([, options]) => ['PUT', 'POST', 'PATCH'].includes(options?.method))).toBe(false)
+})
+
+it.each([['coinbase', undefined, '0.009'], ['gemini', undefined, '0.001'], ['coinbase', 0, '0']])(
+  'shows the effective fee estimate for %s (override %s)', (exchange, feeRate, expected) => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ presets: {} }) })))
+    render(<ConfigEditor config={{ productId: 'BTC-USD', regime: { feeRate } }} exchange={exchange} strategy="regime" />)
+    expect(screen.getByLabelText('Fee rate per side (decimal)').value).toBe(expected)
+  }
+)

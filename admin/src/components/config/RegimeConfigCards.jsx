@@ -1,5 +1,6 @@
 import { FormInput, FormSelect, SectionCard } from './ConfigFormControls'
 import ToggleSwitch from '../ToggleSwitch'
+import { getDefaultFeeRatePerSide } from '../../../../shared/fee-defaults.mjs'
 import { TIERS as CELESTIAL_TIERS, formatTierCapitalRange } from '../../../../shared/celestial-tiers.mjs'
 
 export function VolatilityClockCard({ config, regimeConfig, quoteCurrency, handleChange, handleRegimeChange }) {
@@ -110,11 +111,11 @@ export function EntryModeLadderCard({ regimeConfig, quoteCurrency, handleRegimeC
   )
 }
 
-export function TakeProfitCard({ regimeConfig, baseCurrency, handleRegimeChange }) {
+export function TakeProfitCard({ regimeConfig, baseCurrency, exchange, handleRegimeChange }) {
   return (
     <SectionCard title="Take-Profit">
       <div className="grid grid-cols-2 gap-3">
-        <FormInput label="Fee rate per side (decimal)" hint="Estimated execution fee; 0.009 = 0.9%, 0.005 = 0.5%. Use the higher applicable rate for safety." value={regimeConfig.feeRate ?? 0.001} onChange={(v) => handleRegimeChange('feeRate', v)} type="number" />
+        <FormInput label="Fee rate per side (decimal)" hint="Estimated execution fee; 0.009 = 0.9%, 0.005 = 0.5%. Use the higher applicable rate for safety." value={regimeConfig.feeRate ?? getDefaultFeeRatePerSide(exchange)} onChange={(v) => handleRegimeChange('feeRate', v)} type="number" />
         <FormInput label="TP Multiplier" hint="ATR-based TP scaling factor" value={regimeConfig.tpMult || 1.0} onChange={(v) => handleRegimeChange('tpMult', v)} type="number" />
         <FormInput label="TP Min %" hint="Floor for take-profit percentage" value={regimeConfig.tpMinPercent || 2.0} onChange={(v) => handleRegimeChange('tpMinPercent', v)} type="number" />
         <FormInput label="TP Max %" hint="Ceiling for take-profit percentage" value={regimeConfig.tpMaxPercent || 15.0} onChange={(v) => handleRegimeChange('tpMaxPercent', v)} type="number" />
