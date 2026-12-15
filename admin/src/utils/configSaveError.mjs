@@ -17,6 +17,7 @@ export const CONFIG_FIELD_LABELS = {
   ladderAutoSwitchVolMult: 'Auto-Switch Vol Mult',
   ladderMaxAthDropPct: 'Max ATH Drop %',
   ladderMinSpacingPct: 'Min Spacing %',
+  feeRate: 'Fee rate per side (decimal)',
   tpMult: 'TP Multiplier',
   tpMinPercent: 'TP Min %',
   tpMaxPercent: 'TP Max %',
