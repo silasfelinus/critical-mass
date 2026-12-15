@@ -14,4 +14,16 @@ function getEffectiveDeploymentCap(config) {
   return Math.floor((ceiling * percent / 100 + Number.EPSILON) * 100) / 100;
 }
 
-module.exports = { getEffectiveDeploymentCap };
+/**
+ * Convert gross quote headroom (including estimated entry commissions) to
+ * order notional. Floor to quote cents; malformed fee estimates fail closed.
+ * Actual exchange execution fees and quantity rounding remain authoritative.
+ */
+function feeReservedBuyNotional(grossBudget, feeRate) {
+  if (!Number.isFinite(grossBudget) || grossBudget <= 0 ||
+      !Number.isFinite(feeRate) || feeRate < 0 || feeRate > 0.1) return 0;
+  const grossCents = Math.floor(grossBudget * 100 + 1e-9);
+  return Math.floor(grossCents / (1 + feeRate) + 1e-9) / 100;
+}
+
+module.exports = { getEffectiveDeploymentCap, feeReservedBuyNotional };

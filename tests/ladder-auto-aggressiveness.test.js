@@ -73,7 +73,7 @@ describe('ladder auto-aggressiveness engine integration (#1783)', () => {
     const { eng, placed } = setup();
     const preview = await eng.previewLadder();
     assert.equal(preview.success, true);
-    assert.ok(Math.abs(preview.preview.totalBudget - 500) <= 0.02);
+    assert.ok(Math.abs(preview.preview.totalBudget - 495.54) <= 0.02);
     await eng._test.evaluateEntryTrigger();
     assert.equal(placed.length, 1);
     assert.deepEqual(view(placed[0]), preview.preview.levels);
@@ -86,7 +86,7 @@ describe('ladder auto-aggressiveness engine integration (#1783)', () => {
     Object.assign(eng._getConfig(), { entryMode: 'reactive', ladderAutoSwitch: true });
     await eng._test.evaluateEntryTrigger();
     assert.equal(placed.length, 1);
-    assert.ok(Math.abs(sum(placed[0]) - 500) <= 0.02);
+    assert.ok(Math.abs(sum(placed[0]) - 495.54) <= 0.02);
   });
 
   for (const disabled of [{ enabled: false }, { ready: false }, { fresh: false }]) {
@@ -97,7 +97,8 @@ describe('ladder auto-aggressiveness engine integration (#1783)', () => {
       assert.deepEqual((await eng.previewLadder()).preview, expected);
       await eng._test.evaluateEntryTrigger();
       assert.deepEqual(view(placed[0]), expected.levels);
-      assert.equal(sum(placed[0]), 1000);
+      assert.ok(Math.abs(sum(placed[0]) - 991.08) <= 0.01);
+      assert.ok(sum(placed[0]) * 1.009 <= 1000 + 1e-8);
     });
   }
 
@@ -125,7 +126,7 @@ describe('ladder auto-aggressiveness engine integration (#1783)', () => {
   });
 
   it('places nothing if every scaled rung is below the exchange minimum', async () => {
-    const { eng, placed } = setup({ balance: 50 });
+    const { eng, placed } = setup({ balance: 51 });
     eng._getConfig().minOrderSizeUsdc = 30;
     const preview = await eng.previewLadder();
     assert.deepEqual(preview.preview.levels, []);

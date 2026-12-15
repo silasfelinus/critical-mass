@@ -33,7 +33,7 @@ const { createWebSocketFeed } = require('./websocket-feed');
 const { createRegimeDetector } = require('./regime-detector');
 const { createPositionSizer } = require('./position-sizer');
 const { createRiskManager, computeFundEquity } = require('./risk-manager');
-const { getEffectiveDeploymentCap } = require('./deployment-budget');
+const { getEffectiveDeploymentCap, feeReservedBuyNotional } = require('./deployment-budget');
 const { createOrderExecutor } = require('./order-executor');
 const { classifyBodyTpCancellation } = require('./cancellation-result');
 const { createDryRunExecutor } = require('./dry-run-executor');
@@ -531,7 +531,9 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
   const ladderCalculator = createLadderCalculator(exchange, config);
   // Single source of truth for ladder market inputs: placement, preview and re-ladder
   // must feed the calculator identically (#851 gates placement on the preview).
-  const buildLadderFromMarket = (marketState, budget, priceIncrement, allocatedCapital = getAllocatedCapital()) => {
+  const reserveEntryFees = (budget) => feeReservedBuyNotional(budget, config.feeRate ?? DEFAULT_FEE_RATE_PER_SIDE);
+  const buildLadderFromMarket = (marketState, grossBudget, priceIncrement, allocatedCapital = getAllocatedCapital()) => {
+    const budget = reserveEntryFees(grossBudget);
     const ladder = ladderCalculator.buildLadder(marketState.lastPrice, budget, {
       atr: marketState.atr1m,
       volBaseline: marketState.volBaseline,
@@ -5230,7 +5232,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
       }
 
       // Quick sanity check - need at least 1 order worth of budget
-      if (remainingBudget < config.baseSizeUsdc) {
+      if (reserveEntryFees(remainingBudget) < config.baseSizeUsdc) {
         if (!budgetExhaustedWarningLogged) {
           logger.info(`ℹ️ [${exchange}] Insufficient budget for ladder: $${remainingBudget.toFixed(2)} available (${quoteCurrency}=${availableQuote.toFixed(2)}) < $${config.baseSizeUsdc}`);
           budgetExhaustedWarningLogged = true;
@@ -5354,7 +5356,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     // Apply macro regime size multiplier, then the minimum-size floor / last-order rule
     const macroMult = macroRegime ? macroRegime.getMultipliers() : { sizeMult: 1.0, tpMult: 1.0, offsetMult: 1.0 };
     const minSize = config.minOrderSizeUsdc || exchangeConfig.minOrderSize || 1;
-    const remainingBudget = roundUSDC(Math.max(0, getEffectiveDeploymentCap(config) - positionState.totalCostBasis));
+    const remainingBudget = reserveEntryFees(getEffectiveDeploymentCap(config) - getAllocatedCapital());
     // Auto-aggressiveness (Phase 3): depression-score multiplier damped by the capital governor
     const deployedRatio = config.maxUsdcDeployed > 0 ? positionState.totalCostBasis / config.maxUsdcDeployed : 1;
     const autoMult = macroRegime?.getAutoSizeMult ? macroRegime.getAutoSizeMult(deployedRatio) : { active: false, multiplier: 1 };
@@ -5402,8 +5404,13 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     // make the engine hot-loop on unfundable orders. Mirror the ladder path.
     const quoteCurrency = getQuoteCurrency(productId);
     const quoteBalance = await lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency));
-    const availableQuote = quoteBalance ? (quoteBalance.available || 0) : null;
-    const budget = resolveEntryBudget(sizing.sizeUsdc, availableQuote, minSize);
+    const availableQuote = quoteBalance ? (parseFloat(quoteBalance.available) || 0) : null;
+    // Re-read held cost after the asynchronous wallet lookup. Both the fund
+    // ceiling and available wallet cash must cover notional plus estimated fee.
+    const capNotional = reserveEntryFees(getEffectiveDeploymentCap(config) - getAllocatedCapital());
+    if (capNotional < minSize) return;
+    const walletNotional = availableQuote === null ? null : reserveEntryFees(availableQuote);
+    const budget = resolveEntryBudget(Math.min(sizing.sizeUsdc, capNotional), walletNotional, minSize);
     if (budget.action === 'skip') {
       // Balance unverifiable — skip this entry rather than risk an unfundable order.
       return;
@@ -7087,7 +7094,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
       remainingBudget = exchangeBalance;
     }
 
-    if (remainingBudget < (config.baseSizeUsdc || 50)) {
+    if (reserveEntryFees(remainingBudget) < (config.baseSizeUsdc || 50)) {
       const budgetRemaining = (getEffectiveDeploymentCap(config) - allocatedCapital).toFixed(2);
       const balanceStr = exchangeBalance !== null ? `$${exchangeBalance.toFixed(2)}` : 'unknown';
       return { success: false, message: `Exchange ${quoteCurrency} balance (${balanceStr}) below min order ($${config.baseSizeUsdc || 50}). Budget shows $${budgetRemaining} remaining but exchange only has ${balanceStr} ${quoteCurrency}.` };
@@ -7191,7 +7198,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     if (availableQuote < remainingBudget) {
       remainingBudget = availableQuote;
     }
-    if (remainingBudget < (config.baseSizeUsdc || 50)) {
+    if (reserveEntryFees(remainingBudget) < (config.baseSizeUsdc || 50)) {
       const budgetRemaining = (getEffectiveDeploymentCap(config) - allocatedCapital).toFixed(2);
       return { success: false, message: `Exchange ${quoteCurrency} balance ($${availableQuote.toFixed(2)}) below min order size ($${config.baseSizeUsdc || 50}). Budget says $${budgetRemaining} available but only $${availableQuote.toFixed(2)} ${quoteCurrency} on exchange. Deposit more ${quoteCurrency} or lower baseSizeUsdc.` };
     }
@@ -7269,7 +7276,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     }, 0);
     const postCancelAllocated = getAllocatedCapital() + unbookedSpend;
     remainingBudget = Math.min(getEffectiveDeploymentCap(config) - postCancelAllocated, postCancelQuote);
-    if (remainingBudget < (config.baseSizeUsdc || 50)) {
+    if (reserveEntryFees(remainingBudget) < (config.baseSizeUsdc || 50)) {
       return { success: false, message: `Budget dropped below min order size after a fill landed during ladder cancel ($${remainingBudget.toFixed(2)} left — $${(getEffectiveDeploymentCap(config) - postCancelAllocated).toFixed(2)} under the deployed cap, $${postCancelQuote.toFixed(2)} ${quoteCurrency} available). The old ladder was cancelled but not rebuilt — call rebuildLadder again if appropriate.` };
     }
     if (postCancelAllocated !== allocatedCapital || postCancelQuote !== availableQuote) {
