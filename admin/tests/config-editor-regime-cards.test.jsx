@@ -100,3 +100,11 @@ it('reads Coinbase fee tier without saving or changing the estimate', async () =
   expect(screen.getByLabelText('Fee rate per side (decimal)').value).toBe('0.001')
   expect(fetch.mock.calls.some(([, options]) => ['PUT', 'POST', 'PATCH'].includes(options?.method))).toBe(false)
 })
+
+it.each([['coinbase', undefined, '0.009'], ['gemini', undefined, '0.001'], ['coinbase', 0, '0']])(
+  'shows the effective fee estimate for %s (override %s)', (exchange, feeRate, expected) => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ presets: {} }) })))
+    render(<ConfigEditor config={{ productId: 'BTC-USD', regime: { feeRate } }} exchange={exchange} strategy="regime" />)
+    expect(screen.getByLabelText('Fee rate per side (decimal)').value).toBe(expected)
+  }
+)

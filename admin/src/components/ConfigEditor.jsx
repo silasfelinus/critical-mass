@@ -699,7 +699,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
               <VolatilityClockCard config={config} regimeConfig={regimeConfig} quoteCurrency={quoteCurrency} handleChange={handleChange} handleRegimeChange={handleRegimeChange} />
               <RegimeScalingCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <EntryModeLadderCard regimeConfig={regimeConfig} quoteCurrency={quoteCurrency} handleRegimeChange={handleRegimeChange} />
-              <TakeProfitCard regimeConfig={regimeConfig} baseCurrency={baseCurrency} handleRegimeChange={handleRegimeChange} />
+              <TakeProfitCard regimeConfig={regimeConfig} baseCurrency={baseCurrency} exchange={exchange} handleRegimeChange={handleRegimeChange} />
               {exchange === 'coinbase' && <CoinbaseFeeTierCard key={pair || config.productId} configuredFeeRate={regimeConfig.feeRate} />}
               <RegimeDetectionCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <CelestialHierarchyCard regimeConfig={regimeConfig} baseCurrency={baseCurrency} handleRegimeChange={handleRegimeChange} />
