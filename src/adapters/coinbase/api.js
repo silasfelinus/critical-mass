@@ -334,6 +334,32 @@ const createCoinbaseAdapter = (keysPath = null, { sleep = defaultSleep, random =
   };
 
   /**
+   * Read the authenticated account's spot fee tier. Do not infer a zero fee
+   * from a missing or malformed exchange response.
+   */
+  adapter.getSpotFeeTier = async () => {
+    const data = await makeRequest('GET', '/api/v3/brokerage/transaction_summary?product_type=SPOT');
+    const tier = data?.fee_tier;
+    const parseRate = (value) => {
+      if (typeof value !== 'string' || !/^\d+(?:\.\d+)?$/.test(value)) {
+        throw new Error('Coinbase returned an invalid spot fee rate');
+      }
+      const rate = Number(value);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 0.1) {
+        throw new Error('Coinbase returned an invalid spot fee rate');
+      }
+      return rate;
+    };
+    return {
+      pricingTier: typeof tier?.pricing_tier === 'string' ? tier.pricing_tier : null,
+      makerFeeRate: parseRate(tier?.maker_fee_rate),
+      takerFeeRate: parseRate(tier?.taker_fee_rate),
+      fetchedAt: new Date().toISOString(),
+      costPlusCommission: data.has_cost_plus_commission === true,
+    };
+  };
+
+  /**
    * Get account balance for a specific currency (handles pagination)
    * Prefers non-vault accounts with balances
    * @param {string} currency - Currency code (e.g., 'USDC', 'BTC')

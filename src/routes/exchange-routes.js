@@ -299,6 +299,16 @@ module.exports = (app, deps) => {
     }
   });
 
+  // Account-scoped spot fee lookup. This route is behind operator authentication
+  // and never edits a fund, sends an order, or exposes the raw transaction summary.
+  app.get('/api/coinbase/spot-fee-tier', asyncRoute(async (req, res) => {
+    const { getAdapter } = require('../adapters');
+    const adapter = getAdapter('coinbase');
+    const feeTier = await adapter.getSpotFeeTier().catch(tagUpstreamStatus(502));
+    res.set('Cache-Control', 'no-store');
+    res.json(feeTier);
+  }));
+
   // Get config for an exchange/fund (?pair= optional)
   app.get('/api/:exchange/config', (req, res) => {
     const { exchange } = req.params;

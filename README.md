@@ -228,7 +228,7 @@ Restart the gateway after editing the base configuration.
 | `kFactor` | ATR multiplier for interval scaling |
 | `minIntervalMs` / `maxIntervalMs` | Bounds for adaptive trade interval |
 | `tpMinPercent` / `tpMaxPercent` | Take-profit range |
-| `feeRate` | Estimated per-side fee as a decimal. Coinbase defaults to 0.009 (0.9%, a conservative Intro-tier taker estimate); other exchanges retain 0.001. Explicit values, including zero, override the fallback. Check the actual account fee tier; this is not an automatic fee lookup. |
+| `feeRate` | Estimated per-side fee as a decimal. Coinbase defaults to 0.009 (0.9%, a conservative Intro-tier taker estimate); other exchanges retain 0.001. Explicit values, including zero, override the fallback. Use Config → Coinbase spot fees to read current maker/taker rates using the configured key. The lookup does not automatically save a new estimate. |
 | `holdbackRatio` | Base share of gross TP profit allocated to retained asset (0–1, default 0.5); tier-adjusted and capped at 0.95 |
 | `maxUsdcDeployed` | Maximum capital deployed at once |
 | `maxAssetExposure` | Maximum base asset exposure (0 = uncapped) |

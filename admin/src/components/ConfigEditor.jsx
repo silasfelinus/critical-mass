@@ -1,6 +1,7 @@
 import { FormInput, FormSelect, SectionCard } from './config/ConfigFormControls'
 import { VolatilityClockCard, RegimeScalingCard, EntryModeLadderCard, TakeProfitCard, RegimeDetectionCard, CelestialHierarchyCard, MacroRegimeCard, TpAutoManagementCard, RiskCapsCard, OrderExecutionCard, SafetyTailEventsCard, SystemHealthCard } from './config/RegimeConfigCards'
 import { describeConfigSaveError } from '../utils/configSaveError.mjs'
+import CoinbaseFeeTierCard from './config/CoinbaseFeeTierCard'
 import { apiGet, apiPost, apiPut, apiPatch } from '../utils/apiClient'
 import { buildSavePayload } from '../utils/configSavePayload.mjs'
 import { INTERVAL_OPTIONS } from '../utils/intervals.mjs'
@@ -699,6 +700,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
               <RegimeScalingCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <EntryModeLadderCard regimeConfig={regimeConfig} quoteCurrency={quoteCurrency} handleRegimeChange={handleRegimeChange} />
               <TakeProfitCard regimeConfig={regimeConfig} baseCurrency={baseCurrency} handleRegimeChange={handleRegimeChange} />
+              {exchange === 'coinbase' && <CoinbaseFeeTierCard key={pair || config.productId} configuredFeeRate={regimeConfig.feeRate} />}
               <RegimeDetectionCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <CelestialHierarchyCard regimeConfig={regimeConfig} baseCurrency={baseCurrency} handleRegimeChange={handleRegimeChange} />
               <MacroRegimeCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />

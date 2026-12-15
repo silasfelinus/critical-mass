@@ -111,3 +111,36 @@ describe('coinbase getAccountBalance pagination (issue #208C)', () => {
     assert.equal(bal.available, 2);
   });
 });
+
+
+describe('Coinbase authenticated spot fee lookup', () => {
+  it('requests spot rates and returns only the normalized fee tier', async () => {
+    const adapter = createCoinbaseAdapter(keysPath);
+    const { calls } = installFetchMock(() => ({
+      fee_tier: { pricing_tier: 'Intro', maker_fee_rate: '0.0050', taker_fee_rate: '0.0090' },
+      total_balance: '5000',
+      has_cost_plus_commission: false,
+    }));
+    const tier = await adapter.getSpotFeeTier();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].pathname, '/api/v3/brokerage/transaction_summary');
+    assert.equal(calls[0].searchParams.get('product_type'), 'SPOT');
+    assert.deepEqual({ ...tier, fetchedAt: undefined }, {
+      pricingTier: 'Intro', makerFeeRate: 0.005, takerFeeRate: 0.009,
+      fetchedAt: undefined, costPlusCommission: false,
+    });
+    assert.ok(Number.isFinite(Date.parse(tier.fetchedAt)));
+  });
+
+  it('honors explicit zero and rejects missing, malformed and out-of-range rates', async () => {
+    const adapter = createCoinbaseAdapter(keysPath);
+    installFetchMock(() => ({ fee_tier: { maker_fee_rate: '0', taker_fee_rate: '0.00' } }));
+    assert.equal((await adapter.getSpotFeeTier()).takerFeeRate, 0);
+    for (const value of [undefined, null, '', 'abc', '0.009x', '-0.1', '0.9', 'Infinity']) {
+      installFetchMock(() => ({ fee_tier: { maker_fee_rate: '0.005', taker_fee_rate: value } }));
+      await assert.rejects(adapter.getSpotFeeTier(), /invalid spot fee rate/);
+    }
+    installFetchMock(() => ({}));
+    await assert.rejects(adapter.getSpotFeeTier(), /invalid spot fee rate/);
+  });
+});
