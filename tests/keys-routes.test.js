@@ -578,6 +578,38 @@ describe('API key routes', () => {
       assert.equal(res.body.productId, 'BTC-USDC');
     });
 
+    it('reports the Coinbase key portfolio and permissions independently of balance', async () => {
+      const app = createFakeApp();
+      registerKeysRoutes(app, { writeJSON: () => { throw new Error('unexpected write'); } });
+      const keyPermissions = { canView: true, canTrade: true, canTransfer: false,
+        portfolioId: 'dedicated-test-portfolio', portfolioType: 'CONSUMER' };
+      mock.method(require('../src/adapters'), 'getAdapter', () => ({
+        hasValidKeys: () => true,
+        getAccountBalance: async () => ({ available: 100 }),
+        getKeyPermissions: async () => keyPermissions,
+      }));
+      const res = await invoke(app, 'POST /api/:exchange/test-connection', {
+        params: { exchange: 'coinbase' },
+      });
+      assert.equal(res.body.success, true);
+      assert.deepEqual(res.body.keyPermissions, keyPermissions);
+    });
+
+    it('reports unknown Coinbase permissions without inventing a safe scope', async () => {
+      const app = createFakeApp();
+      registerKeysRoutes(app, { writeJSON: () => { throw new Error('unexpected write'); } });
+      mock.method(require('../src/adapters'), 'getAdapter', () => ({
+        hasValidKeys: () => true,
+        getAccountBalance: async () => ({ available: 100 }),
+        getKeyPermissions: async () => { throw new Error('permission endpoint unavailable'); },
+      }));
+      const res = await invoke(app, 'POST /api/:exchange/test-connection', {
+        params: { exchange: 'coinbase' },
+      });
+      assert.equal(res.body.success, true);
+      assert.equal(res.body.keyPermissions, null);
+    });
+
     it('catches adapter rejection and returns formatted error', async () => {
       const app = createFakeApp();
       registerKeysRoutes(app, { writeJSON: () => {} });

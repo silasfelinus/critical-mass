@@ -998,6 +998,24 @@ const createCoinbaseAdapter = (keysPath = null, { sleep = defaultSleep, random =
     return mapOrderResponse(result, clientOrderId, { baseSize: roundedAmount });
   };
 
+  // The key's own portfolio and permissions, not the operator's browser session.
+  // Read-only; never return credential fields or the raw upstream payload.
+  adapter.getKeyPermissions = async () => {
+    const data = await makeRequest('GET', '/api/v3/brokerage/key_permissions');
+    if (!data || typeof data.can_view !== 'boolean' ||
+        typeof data.can_trade !== 'boolean' || typeof data.can_transfer !== 'boolean') {
+      throw new Error('Coinbase returned invalid key permissions');
+    }
+    return {
+      canView: data.can_view,
+      canTrade: data.can_trade,
+      canTransfer: data.can_transfer,
+      portfolioId: typeof data.portfolio_uuid === 'string' && data.portfolio_uuid.trim()
+        ? data.portfolio_uuid.trim() : null,
+      portfolioType: typeof data.portfolio_type === 'string' ? data.portfolio_type : null,
+    };
+  };
+
   return adapter;
 };
 

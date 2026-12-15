@@ -68,3 +68,20 @@ it('App keys the route so a failed load on a new exchange shows no stale configu
   expect(screen.queryByText(/Stored on/)).toBeNull()
   expect(screen.queryByText('Configured')).toBeNull()
 })
+
+it('shows Coinbase portfolio scope and warns on transfer permission', async () => {
+  vi.stubGlobal('fetch', vi.fn(async url => ({
+    ok: true,
+    json: async () => url.endsWith('/keys') ? { configured: true, fields: {} } : {
+      success: true, quoteCurrency: 'USD', productId: 'BTC-USD', balance: { available: 100 },
+      keyPermissions: { canView: true, canTrade: true, canTransfer: true,
+        portfolioId: 'dedicated-test-portfolio', portfolioType: 'CONSUMER' },
+    },
+  })))
+  render(<KeysConfig exchange="coinbase" funds={[]} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Test Connection' }))
+  await screen.findByText(/Connected to Coinbase/)
+  expect(screen.getByText(/Portfolio: dedicated-test-portfolio/)).toBeTruthy()
+  expect(screen.getByText(/Warning: transfer permission is enabled/)).toBeTruthy()
+  expect(screen.getByText(/connection alone does not prove isolation/)).toBeTruthy()
+})
