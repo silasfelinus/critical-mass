@@ -68,6 +68,8 @@ const OPEN_PARTIAL = {
  */
 const makeEngine = (pair, fillSource, openOrder = OPEN_PARTIAL) => {
   const eng = createRegimeEngine('coinbase', pair, { dryRun: false, productId: pair }, {});
+  // This recovery fixture assumes the historical 10 bps fee, not a live fee tier.
+  eng._getConfig().feeRate = 0.001;
   eng._test.setAdapter({
     getProductDetails: async () => ({ baseMinSize: '0.0001', baseIncrement: '0.00000001', quoteIncrement: '0.01' }),
     getCurrentPrice: async () => 50000,

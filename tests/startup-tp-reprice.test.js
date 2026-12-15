@@ -100,6 +100,8 @@ const makeEngine = (pair, adapterOverrides, executorOverrides = {}) => {
   const placed = [];
   const restores = [];
   const eng = createRegimeEngine('coinbase', pair, { dryRun: false, productId: pair }, {});
+  // This recovery fixture assumes the historical 10 bps fee, not a live fee tier.
+  eng._getConfig().feeRate = 0.001;
   eng._test.setAdapter(makeAdapter(adapterOverrides));
   eng._test.setOrderExecutor({
     setPriceIncrement: () => {},

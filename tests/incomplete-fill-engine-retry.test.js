@@ -85,6 +85,8 @@ const makeExecutor = (over = {}) => ({
 
 const makeEngine = (adapter, pair = TEST_PAIR) => {
   const eng = createRegimeEngine('coinbase', pair, { dryRun: false, productId: pair }, {});
+  // This recovery fixture assumes the historical 10 bps fee, not a live fee tier.
+  eng._getConfig().feeRate = 0.001;
   eng._test.setRunning(true);
   eng._test.setProductDetails(PRODUCT_DETAILS);
   eng._test.setAdapter(adapter);

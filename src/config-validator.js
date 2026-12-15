@@ -33,6 +33,7 @@ const REGIME_FIELD_RULES = {
   cycleResetHours: { type: 'number' },
   liquidityFactorCap: { type: 'number' },
   divergenceScalePct: { type: 'number' },
+  feeRate: { type: 'number' },
   tpMult: { type: 'number' },
   tpMinPercent: { type: 'number' },
   tpMaxPercent: { type: 'number' },
@@ -181,6 +182,9 @@ const validateRegimeConfig = (config) => {
   }
 
   // Take-Profit validation
+  if (config.feeRate !== undefined && (config.feeRate < 0 || config.feeRate > 0.1)) {
+    errors.push('feeRate must be a per-side decimal between 0 and 0.1');
+  }
   if (config.tpMinPercent !== undefined && (config.tpMinPercent < 0.01 || config.tpMinPercent > 10.0)) {
     errors.push('tpMinPercent must be between 0.01 and 10.0');
   }
