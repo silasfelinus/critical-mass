@@ -8,7 +8,9 @@ vi.mock('../src/App', () => ({ getBaseCurrency: () => 'BTC', getQuoteCurrency: (
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const setup = regime => {
   vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => ({ ok: true, json: async () => options.method ? {} : { presets: {} } })))
-  return render(<ConfigEditor config={{ productId: 'BTC-USD', regime }} strategy="regime" />)
+  const view = render(<ConfigEditor config={{ productId: 'BTC-USD', regime }} strategy="regime" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Advanced Configuration' }))
+  return view
 }
 const save = async expected => {
   fireEvent.click(screen.getByRole('button', { name: /Save Configuration/ }))
@@ -153,4 +155,26 @@ it('reset discards staged settings and releases the dry-run toggle', () => {
   expect(screen.getByLabelText('Base Size (USD)').value).toBe('50')
   expect(screen.getByRole('switch', { name: 'Dry Run' }).disabled).toBe(false)
   expect(fetch.mock.calls.some(([, o]) => ['PUT', 'PATCH', 'POST'].includes(o?.method))).toBe(false)
+})
+
+it('shows essential controls first and keeps advanced settings collapsed with no writes', async () => {
+  mountPilot()
+  const toggle = screen.getByRole('button', { name: 'Advanced Configuration' })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  const panel = document.getElementById(toggle.getAttribute('aria-controls'))
+  expect(panel.hidden).toBe(true)
+  expect(screen.getByLabelText('Base Size (USD)').closest('[hidden]')).toBeNull()
+  expect(screen.getByLabelText('Fixed deployment limit (USD)').closest('[hidden]')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Check Coinbase fee tier' })).toBeTruthy()
+  expect(screen.queryByRole('switch', { name: 'Enable Macro Regime' })).toBeNull()
+  fireEvent.click(toggle)
+  expect(panel.hidden).toBe(false)
+  expect(screen.getByRole('switch', { name: 'Enable Macro Regime' })).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('k Factor (ATR mult)'), { target: { value: '0.9' } })
+  fireEvent.click(toggle)
+  expect(panel.hidden).toBe(true)
+  expect(fetch.mock.calls.some(([, o]) => ['PUT', 'PATCH', 'POST'].includes(o?.method))).toBe(false)
+  fireEvent.click(toggle)
+  expect(screen.getByLabelText('k Factor (ATR mult)').value).toBe('0.9')
+  await save({ regime: { kFactor: 0.9 } })
 })
