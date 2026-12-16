@@ -10,6 +10,8 @@
     "fixedDeploymentLimit": 100,
     "feeRate": 0.009,
     "sizeAutoManaged": false,
-    "tpAutoManaged": false
+    "tpAutoManaged": false,
+    "baseSizeUsdc": 10,
+    "minOrderSizeUsdc": 5
   }
 }

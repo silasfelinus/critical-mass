@@ -108,3 +108,49 @@ it.each([['coinbase', undefined, '0.009'], ['gemini', undefined, '0.001'], ['coi
     expect(screen.getByLabelText('Fee rate per side (decimal)').value).toBe(expected)
   }
 )
+
+const pilotConfig = {
+  productId: 'DOGE-USD', dryRun: true,
+  regime: { depositedCapital: 100, maxUsdcDeployed: 96, maxDeploymentPercent: 80,
+    baseSizeUsdc: 50, minOrderSizeUsdc: 3, feeRate: 0.001,
+    fixedDeploymentLimit: 0, sizeAutoManaged: true, tpAutoManaged: true, maxDrawdownPercent: 12 },
+}
+const mountPilot = (props = {}) => {
+  vi.stubGlobal('fetch', vi.fn(async (_url, options = {}) => ({
+    ok: true, json: async () => options.method === 'PUT' ? {} : { presets: {} },
+  })))
+  return render(<ConfigEditor config={pilotConfig} exchange="coinbase" pair="DOGE-USD" strategy="regime" engineRunning={false} {...props} />)
+}
+it('stages paper settings without resetting accounting or sending an order, then saves only the diff', async () => {
+  mountPilot()
+  fireEvent.click(screen.getByRole('button', { name: 'Load paper pilot settings' }))
+  expect(screen.getByLabelText('Base Size (USD)').value).toBe('10')
+  expect(screen.getByLabelText('Fixed deployment limit (USD)').value).toBe('100')
+  expect(screen.getByLabelText('Deposited Capital').value).toBe('100')
+  expect(screen.getByLabelText('Max Deployed (USD)').value).toBe('96')
+  expect(screen.getByLabelText('Max Drawdown %').value).toBe('12')
+  expect(screen.getByRole('switch', { name: 'Dry Run' }).disabled).toBe(true)
+  expect(fetch.mock.calls.some(([, o]) => ['PUT', 'PATCH', 'POST'].includes(o?.method))).toBe(false)
+  await save({ regime: { baseSizeUsdc: 10, minOrderSizeUsdc: 5, feeRate: 0.009,
+    fixedDeploymentLimit: 100, sizeAutoManaged: false, tpAutoManaged: false } })
+  expect(fetch.mock.calls.some(([, o]) => ['PATCH', 'POST'].includes(o?.method))).toBe(false)
+})
+
+it.each([
+  { engineRunning: true },
+  { engineRunning: null },
+  { config: { ...pilotConfig, dryRun: false } },
+  { config: { ...pilotConfig, regime: { ...pilotConfig.regime, depositedCapital: 5000 } } },
+])('does not stage paper settings outside the stopped $100 paper fund (%j)', props => {
+  mountPilot(props)
+  expect(screen.getByRole('button', { name: 'Load paper pilot settings' }).disabled).toBe(true)
+})
+
+it('reset discards staged settings and releases the dry-run toggle', () => {
+  mountPilot()
+  fireEvent.click(screen.getByRole('button', { name: 'Load paper pilot settings' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset', exact: true }))
+  expect(screen.getByLabelText('Base Size (USD)').value).toBe('50')
+  expect(screen.getByRole('switch', { name: 'Dry Run' }).disabled).toBe(false)
+  expect(fetch.mock.calls.some(([, o]) => ['PUT', 'PATCH', 'POST'].includes(o?.method))).toBe(false)
+})
