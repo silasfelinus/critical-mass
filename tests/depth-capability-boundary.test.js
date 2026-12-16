@@ -36,6 +36,7 @@ function view(name, props = {}, notificationConfig = {}) {
     useRef(initial) { return state[slot(() => ({ current: initial }))] },
     useEffect(effect) { if (!mounted) effects.push(effect) },
     useCallback(fn) { return fn },
+    useId() { const key = slot(() => `fixture-id-${index}`); return state[key] },
   }
   const exports = {}
   const context = vm.createContext({ exports, module: { exports }, React: hooks,

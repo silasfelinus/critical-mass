@@ -104,14 +104,14 @@ describe('ConfigEditor shared write gate (issue #455)', () => {
 
   it('wraps the regime fund-config cards (but not the presets editor) in a disabled fieldset keyed to `locked`', () => {
     const regimeBlockMatch = configEditorSource.match(
-      /\{isRegime && \(\s*\n\s*<div className="grid grid-cols-1 lg:grid-cols-2 gap-4">[\s\S]*?\{\/\* Aggressiveness Presets Editor/,
+      /\{isRegime && \(\s*\n\s*<div className="space-y-4">[\s\S]*?\{\/\* Global presets remain independently saved/,
     )
     assert.ok(regimeBlockMatch, 'expected to find the regime settings block')
     const regimeBlock = regimeBlockMatch[0]
 
-    const fieldsetOpenIndex = regimeBlock.indexOf('<fieldset disabled={locked} className="contents">')
+    const fieldsetOpenIndex = regimeBlock.indexOf('<fieldset disabled={locked} className="space-y-4">')
     const fieldsetCloseIndex = regimeBlock.indexOf('</fieldset>')
-    const presetsIndex = regimeBlock.indexOf('Aggressiveness Presets Editor')
+    const presetsIndex = regimeBlock.indexOf('Global presets remain independently saved')
 
     assert.ok(fieldsetOpenIndex !== -1, 'expected a locked fieldset to open inside the regime grid')
     assert.ok(fieldsetCloseIndex !== -1, 'expected the locked fieldset to close inside the regime grid')
