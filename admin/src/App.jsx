@@ -86,15 +86,6 @@ export function getBaseCurrency(productId) {
   return upper
 }
 
-function K8FullPageRedirect({ exchange, pair }) {
-  // /k8 is a distinct account shell. Client-side navigation would keep the
-  // operator App mounted and bypass K8Portal's separate authentication UI.
-  useEffect(() => {
-    window.location.replace(`/k8?exchange=${encodeURIComponent(exchange)}&pair=${encodeURIComponent(pair)}`)
-  }, [exchange, pair])
-  return <p role="status">Opening K8 Wildlife…</p>
-}
-
 // Strategy-aware tab configuration
 const getTabsForStrategy = (strategy) => {
   const commonTabs = [
@@ -108,12 +99,7 @@ const getTabsForStrategy = (strategy) => {
   ]
 
   if (strategy === 'regime') {
-    // Regime funds have a dedicated illustrated aggressiveness view.
-    return [
-      ...commonTabs.slice(0, 4),
-      { name: 'K8 Wildlife', path: '/k8' },
-      ...commonTabs.slice(4),
-    ]
+    return commonTabs
   }
 
   // DCA strategies get backtest and optimizer
@@ -354,7 +340,7 @@ function AppContent() {
       const targetPair = exchangeConfig?.productId || 'BTC-USDC'
       setLastExchange(targetExchange)
       // Don't redirect away from non-exchange pages (overview, notifications, etc.)
-      const nonExchangePaths = ['/', '/updown', '/sentinel', '/gateway', '/notifications', '/backups', '/systems', '/ai']
+      const nonExchangePaths = ['/', '/updown', '/sentinel', '/gateway', '/notifications', '/backups', '/systems', '/ai', '/k8']
       const isNonExchangePage = nonExchangePaths.some(p => location.pathname === p || location.pathname.startsWith(p + '/'))
       if (!isNonExchangePage) {
         navigate(`/${targetExchange}/${targetPair}`, { replace: true })
@@ -665,7 +651,7 @@ function AppContent() {
   }
 
   // Check if on overview page
-  const isOverview = location.pathname === '/'
+  const isOverview = location.pathname === '/' || /^\/k8(?:\/|$)/i.test(location.pathname)
 
   // Check if on AI pages
   const isAI = location.pathname.startsWith('/ai')
@@ -1079,6 +1065,7 @@ function AppContent() {
                 <Routes>
               {/* Overview dashboard at root */}
               <Route path="/" element={<Overview />} />
+              <Route path="/k8/*" element={<Navigate to="/" replace />} />
 
               {/* Pair-based routes - strategy determined from exchange config.
                   The `key` includes both exchange and pair so React unmounts
@@ -1105,7 +1092,7 @@ function AppContent() {
                   ? <ChartsRegime key={`${currentExchange}-${currentPair}`} exchange={currentExchange} pair={currentPair} />
                   : <ChartsDCA summary={summary} quoteCurrency={getQuoteCurrency(summary?.config?.productId)} />
               } />
-              <Route path="/:exchange/:pair/k8" element={<K8FullPageRedirect exchange={currentExchange} pair={currentPair} />} />
+              <Route path="/:exchange/:pair/k8" element={<Navigate to={`/${currentExchange}/${currentPair}`} replace />} />
               <Route path="/:exchange/:pair/config" element={<ConfigEditor key={`${currentExchange}-${currentPair}`} config={summary?.config} loadError={error || (!loading && !summary?.config ? 'Configuration is unavailable' : null)} onRetry={fetchData} onSave={fetchData} exchange={currentExchange} pair={currentPair} strategy={currentStrategy} engineRunning={regimeRunning} engineDryRun={regimeDryRun} onRestart={fetchRegimeStatus} />} />
 
               {/* DCA-only routes (backtest, optimizer) */}
