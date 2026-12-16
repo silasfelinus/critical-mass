@@ -3,12 +3,38 @@ import ToggleSwitch from '../ToggleSwitch'
 import { getDefaultFeeRatePerSide } from '../../../../shared/fee-defaults.mjs'
 import { TIERS as CELESTIAL_TIERS, formatTierCapitalRange } from '../../../../shared/celestial-tiers.mjs'
 
-export function VolatilityClockCard({ config, regimeConfig, quoteCurrency, handleChange, handleRegimeChange }) {
+export function RegimeBasicsCard({ config, regimeConfig, quoteCurrency, baseCurrency, exchange, handleChange, handleRegimeChange }) {
+  return (
+    <>
+      <SectionCard title="Capital & risk">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <FormInput label="Deposited Capital" hint="Your actual cash deposits (0 = auto-derive)" value={regimeConfig.depositedCapital || 0} onChange={(v) => handleRegimeChange('depositedCapital', v)} type="number" />
+        <FormInput label={`Max Deployed (${quoteCurrency})`} hint={`Max ${quoteCurrency} deployed across active orders`} value={regimeConfig.maxUsdcDeployed ?? 10000} onChange={(v) => handleRegimeChange('maxUsdcDeployed', v)} type="number" />
+        <FormInput label={`Fixed deployment limit (${quoteCurrency})`} hint="Independent ceiling on new purchases, even if the normal cap grows. 0 = off. Does not cancel existing orders." value={regimeConfig.fixedDeploymentLimit ?? 0} onChange={(v) => handleRegimeChange('fixedDeploymentLimit', v)} type="number" />
+        <FormInput label="Max Drawdown %" hint="Pause new buys when fund equity (capital + realized + held coins at market) falls this % below its peak" value={regimeConfig.maxDrawdownPercent || 20} onChange={(v) => handleRegimeChange('maxDrawdownPercent', v)} type="number" />
+        </div>
+        <p className="mt-2 text-xs text-gray-400">Deployment limits restrict new purchases; they do not guarantee a maximum loss or isolate an exchange portfolio.</p>
+      </SectionCard>
+      <SectionCard title="Orders & profit">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <FormInput label="Product ID" hint="Trading pair (e.g. BTC-USDC)" value={config.productId} onChange={(v) => handleChange('productId', v)} />
+        <FormInput label={`Base Size (${quoteCurrency})`} hint="Quote-currency amount per entry order" value={regimeConfig.baseSizeUsdc ?? 50} onChange={(v) => handleRegimeChange('baseSizeUsdc', v)} type="number" />
+        <FormInput label="Min Order Size ($)" hint="Floor for order size after all multipliers" value={regimeConfig.minOrderSizeUsdc || 5} onChange={(v) => handleRegimeChange('minOrderSizeUsdc', v)} type="number" />
+        <FormInput label="Fee rate per side (decimal)" hint="Estimated execution fee; 0.009 = 0.9%, 0.005 = 0.5%. Use the higher applicable rate for safety." value={regimeConfig.feeRate ?? getDefaultFeeRatePerSide(exchange)} onChange={(v) => handleRegimeChange('feeRate', v)} type="number" />
+        <FormInput label="TP Min %" hint="Floor for take-profit percentage" value={regimeConfig.tpMinPercent || 2.0} onChange={(v) => handleRegimeChange('tpMinPercent', v)} type="number" />
+        <FormInput label="TP Max %" hint="Ceiling for take-profit percentage" value={regimeConfig.tpMaxPercent || 15.0} onChange={(v) => handleRegimeChange('tpMaxPercent', v)} type="number" />
+        <FormInput label="Holdback Ratio" hint="Base share of gross TP profit allocated to retained asset (0-1)" value={regimeConfig.holdbackRatio ?? 0.5} onChange={(v) => handleRegimeChange('holdbackRatio', v)} type="number" />
+        </div>
+        <p className="mt-2 text-xs text-gray-400">Retain {((regimeConfig.holdbackRatio ?? 0.5) * 100).toFixed(0)}% of gross target profit as {baseCurrency}, before tier adjustments. This is not a percentage of the entire position.</p>
+      </SectionCard>
+    </>
+  )
+}
+
+export function VolatilityClockCard({ regimeConfig, handleRegimeChange }) {
   return (
     <SectionCard title="Volatility Clock">
       <div className="grid grid-cols-2 gap-3">
-        <FormInput label="Product ID" hint="Trading pair (e.g. BTC-USDC)" value={config.productId} onChange={(v) => handleChange('productId', v)} />
-        <FormInput label={`Base Size (${quoteCurrency})`} hint="Quote-currency amount per entry order" value={regimeConfig.baseSizeUsdc || 50} onChange={(v) => handleRegimeChange('baseSizeUsdc', v)} type="number" />
         <FormInput label="k Factor (ATR mult)" hint="Higher = longer waits between entries" value={regimeConfig.kFactor || 0.6} onChange={(v) => handleRegimeChange('kFactor', v)} type="number" />
         <FormInput label="ATR Period" hint="# of candles for ATR calculation" value={regimeConfig.atrPeriod || 14} onChange={(v) => handleRegimeChange('atrPeriod', v)} type="number" />
         <FormInput label="Min Interval (ms)" hint="Fastest allowed entry interval" value={regimeConfig.minIntervalMs || 60000} onChange={(v) => handleRegimeChange('minIntervalMs', v)} type="number" />
@@ -26,7 +52,6 @@ export function RegimeScalingCard({ regimeConfig, handleRegimeChange }) {
         <FormInput label="Caution Scale" hint="Size multiplier during elevated volatility" value={regimeConfig.cautionScale ?? 0.5} onChange={(v) => handleRegimeChange('cautionScale', v)} type="number" />
         <FormInput label="Trend Scale" hint="Size multiplier in strong trends (0 = no entries)" value={regimeConfig.trendScale ?? 0.0} onChange={(v) => handleRegimeChange('trendScale', v)} type="number" />
         <FormInput label="Max Cycle Buys" hint="Max buys per cycle before pausing entries" value={regimeConfig.maxCycleBuys || 10} onChange={(v) => handleRegimeChange('maxCycleBuys', v)} type="number" />
-        <FormInput label="Min Order Size ($)" hint="Floor for order size after all multipliers" value={regimeConfig.minOrderSizeUsdc || 5} onChange={(v) => handleRegimeChange('minOrderSizeUsdc', v)} type="number" />
       </div>
       <div className="mt-2 text-xs text-gray-400">
         Scaling: HARVEST={regimeConfig.harvestScale ?? 1.0}x, CAUTION={regimeConfig.cautionScale ?? 0.5}x, TREND={regimeConfig.trendScale ?? 0.0}x base size
@@ -113,13 +138,9 @@ export function EntryModeLadderCard({ regimeConfig, quoteCurrency, handleRegimeC
 
 export function TakeProfitCard({ regimeConfig, baseCurrency, exchange, handleRegimeChange }) {
   return (
-    <SectionCard title="Take-Profit">
+    <SectionCard title="Take-Profit mechanics">
       <div className="grid grid-cols-2 gap-3">
-        <FormInput label="Fee rate per side (decimal)" hint="Estimated execution fee; 0.009 = 0.9%, 0.005 = 0.5%. Use the higher applicable rate for safety." value={regimeConfig.feeRate ?? getDefaultFeeRatePerSide(exchange)} onChange={(v) => handleRegimeChange('feeRate', v)} type="number" />
         <FormInput label="TP Multiplier" hint="ATR-based TP scaling factor" value={regimeConfig.tpMult || 1.0} onChange={(v) => handleRegimeChange('tpMult', v)} type="number" />
-        <FormInput label="TP Min %" hint="Floor for take-profit percentage" value={regimeConfig.tpMinPercent || 2.0} onChange={(v) => handleRegimeChange('tpMinPercent', v)} type="number" />
-        <FormInput label="TP Max %" hint="Ceiling for take-profit percentage" value={regimeConfig.tpMaxPercent || 15.0} onChange={(v) => handleRegimeChange('tpMaxPercent', v)} type="number" />
-        <FormInput label="Holdback Ratio" hint="Base share of gross TP profit allocated to retained asset (0-1)" value={regimeConfig.holdbackRatio ?? 0.5} onChange={(v) => handleRegimeChange('holdbackRatio', v)} type="number" />
       </div>
       <div className="mt-2 text-xs text-gray-400">
         Base allocation: <span className="text-white font-medium">{((regimeConfig.holdbackRatio ?? 0.5) * 100).toFixed(0)}%</span> of gross TP profit to retained {baseCurrency}, valued at the target price.
@@ -284,13 +305,9 @@ export function TpAutoManagementCard({ regimeConfig, handleRegimeChange }) {
 
 export function RiskCapsCard({ regimeConfig, baseCurrency, quoteCurrency, handleRegimeChange }) {
   return (
-    <SectionCard title="Risk Caps">
+    <SectionCard title="Additional risk controls">
       <div className="grid grid-cols-2 gap-3">
-        <FormInput label="Deposited Capital" hint="Your actual cash deposits (0 = auto-derive)" value={regimeConfig.depositedCapital || 0} onChange={(v) => handleRegimeChange('depositedCapital', v)} type="number" />
         <FormInput label={`Max ${baseCurrency} Exposure`} hint={`Max ${baseCurrency} the engine can hold (0 = uncapped)`} value={regimeConfig.maxAssetExposure ?? 0} onChange={(v) => handleRegimeChange('maxAssetExposure', v)} type="number" />
-        <FormInput label={`Max Deployed (${quoteCurrency})`} hint={`Max ${quoteCurrency} deployed across active orders`} value={regimeConfig.maxUsdcDeployed || 10000} onChange={(v) => handleRegimeChange('maxUsdcDeployed', v)} type="number" />
-        <FormInput label={`Fixed deployment limit (${quoteCurrency})`} hint="Independent ceiling on new purchases, even if the normal cap grows. 0 = off. Does not cancel existing orders." value={regimeConfig.fixedDeploymentLimit ?? 0} onChange={(v) => handleRegimeChange('fixedDeploymentLimit', v)} type="number" />
-        <FormInput label="Max Drawdown %" hint="Pause new buys when fund equity (capital + realized + held coins at market) falls this % below its peak" value={regimeConfig.maxDrawdownPercent || 20} onChange={(v) => handleRegimeChange('maxDrawdownPercent', v)} type="number" />
         <FormInput label="Liquidity Factor Cap" hint="Max size multiplier from orderbook liquidity" value={regimeConfig.liquidityFactorCap || 2.0} onChange={(v) => handleRegimeChange('liquidityFactorCap', v)} type="number" />
         <FormInput label="Drawdown Reset (hrs)" hint="Hours at drawdown cap before auto-resuming (0 = off)" value={regimeConfig.drawdownResetHours ?? 72} onChange={(v) => handleRegimeChange('drawdownResetHours', v)} type="number" />
         <FormInput label="Cycle Reset (hrs)" hint="Hours at cycle buys limit before auto-resetting (0 = off)" value={regimeConfig.cycleResetHours ?? 72} onChange={(v) => handleRegimeChange('cycleResetHours', v)} type="number" />

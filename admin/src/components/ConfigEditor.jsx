@@ -1,12 +1,12 @@
 import { FormInput, FormSelect, SectionCard } from './config/ConfigFormControls'
-import { VolatilityClockCard, RegimeScalingCard, EntryModeLadderCard, TakeProfitCard, RegimeDetectionCard, CelestialHierarchyCard, MacroRegimeCard, TpAutoManagementCard, RiskCapsCard, OrderExecutionCard, SafetyTailEventsCard, SystemHealthCard } from './config/RegimeConfigCards'
+import { RegimeBasicsCard, VolatilityClockCard, RegimeScalingCard, EntryModeLadderCard, TakeProfitCard, RegimeDetectionCard, CelestialHierarchyCard, MacroRegimeCard, TpAutoManagementCard, RiskCapsCard, OrderExecutionCard, SafetyTailEventsCard, SystemHealthCard } from './config/RegimeConfigCards'
 import { describeConfigSaveError } from '../utils/configSaveError.mjs'
 import CoinbaseFeeTierCard from './config/CoinbaseFeeTierCard'
 import dogePilot from '../../../docs/doge-pilot-fund.example.json'
 import { apiGet, apiPost, apiPut, apiPatch } from '../utils/apiClient'
 import { buildSavePayload } from '../utils/configSavePayload.mjs'
 import { INTERVAL_OPTIONS } from '../utils/intervals.mjs'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useId } from 'react'
 import ToggleSwitch from './ToggleSwitch'
 import { useNotify, useToast } from './Toast'
 import Button from './ui/Button'
@@ -35,6 +35,8 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
   }
   const [isDirty, setIsDirty] = useState(false)
   const [paperPilotStaged, setPaperPilotStaged] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const advancedId = useId()
   const [presets, setPresets] = useState(null)
   const [editingPresets, setEditingPresets] = useState(null)
   const [presetsError, setPresetsError] = useState(null)
@@ -72,6 +74,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
     if (prevExchangeRef.current !== exchange || prevStrategyRef.current !== strategy) {
       prevExchangeRef.current = exchange
       prevStrategyRef.current = strategy
+      setAdvancedOpen(false)
       if (initialConfig) {
         loadDraft(initialConfig)
         setIsDirty(false)
@@ -533,30 +536,14 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
         {/* Strategy Header */}
         <div className="border-b border-gray-700 pb-3 mb-4">
           {isRegime ? (
-            <div className="bg-purple-900/30 border border-purple-700/50 rounded-sm p-3 text-xs">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-purple-400 font-medium">Regime-Aware Volatility Engine Configuration</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div>
+                <span className="font-medium text-white">Volatility trading</span>
+                <span className="ml-2 text-xs text-gray-400">Automatic entries and take-profit orders</span>
               </div>
-              <p className="text-gray-400 leading-relaxed mb-3">
-                An advanced volatility-driven trading system that replaces fixed-interval DCA with ATR-based triggers.
-                It adapts to three market regimes: <span className="text-green-400">HARVEST</span> (mean-reverting, full entries),
-                <span className="text-yellow-400"> CAUTION</span> (elevated volatility, reduced sizing), and
-                <span className="text-red-400"> TREND</span> (strong momentum; buys scaled by Trend Scale, none at 0). Uses real-time WebSocket data,
-                dynamic take-profit based on recent volatility, and automatic safety modes.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-gray-400">
-                <div>
-                  <span className="text-gray-400">Entry Trigger:</span>
-                  <span className="ml-1 text-white">k × ATR price move</span>
-                </div>
-                <div>
-                  <span className="text-gray-400">Position Sizing:</span>
-                  <span className="ml-1 text-white">Liquidity-aware ladder</span>
-                </div>
-                <div>
-                  <span className="text-gray-400">Take-Profit:</span>
-                  <span className="ml-1 text-white">Dynamic volatility-based</span>
-                </div>
+              <div className="text-xs text-gray-300">
+                Aggressiveness: <span className="capitalize font-medium text-white">{regimeConfig.aggressiveness ?? 'moderate'}</span>
+                <span className="ml-2 text-gray-400">(change on Dashboard)</span>
               </div>
             </div>
           ) : (
@@ -721,20 +708,26 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
 
         {/* Regime Engine Settings - 2-column card grid */}
         {isRegime && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Every card up to (but excluding) Aggressiveness Presets sits inside
-                this fieldset, same rationale as the DCA one above: one disabled
-                boolean gates the whole fund config, and display:contents lets its
-                children remain direct grid items so the lg:col-span-2 cards still
-                span correctly. Presets are a sibling outside it — global preset
-                editing (savingPresets) stays independent of this save/toggle gate. */}
-            <fieldset disabled={locked} className="contents">
-
-              <VolatilityClockCard config={config} regimeConfig={regimeConfig} quoteCurrency={quoteCurrency} handleChange={handleChange} handleRegimeChange={handleRegimeChange} />
+          <div className="space-y-4">
+            <fieldset disabled={locked} className="space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <RegimeBasicsCard config={config} regimeConfig={regimeConfig} quoteCurrency={quoteCurrency} baseCurrency={baseCurrency} exchange={exchange} handleChange={handleChange} handleRegimeChange={handleRegimeChange} />
+                {exchange === 'coinbase' && <CoinbaseFeeTierCard key={pair || config.productId} configuredFeeRate={regimeConfig.feeRate} />}
+                <SectionCard title="Before real-money trading">
+                  <p className="text-xs text-gray-300">Saved mode: {config.dryRun === true ? 'Paper trading' : config.dryRun === false ? 'Real money' : 'Unknown'}. Engine: {engineRunning === false ? 'Stopped' : engineRunning === true ? (engineDryRun === true ? 'Running in dry-run' : engineDryRun === false ? 'Running with real money' : 'Running; mode unknown') : 'Status unknown'}.</p>
+                  <p className="mt-2 text-xs text-gray-400">Check API Keys for the intended portfolio, available balance and permissions. Confirm the fee tier before enabling real money. A connection alone does not establish readiness.</p>
+                </SectionCard>
+              </div>
+              <Button variant="secondary" className="w-full justify-between" aria-expanded={advancedOpen} aria-controls={advancedId} onClick={() => setAdvancedOpen(open => !open)}>
+                <span>Advanced Configuration</span>
+                <span aria-hidden="true">{advancedOpen ? '▴' : '▾'}</span>
+              </Button>
+              <div id={advancedId} hidden={!advancedOpen} className={advancedOpen ? 'grid grid-cols-1 lg:grid-cols-2 gap-4' : 'hidden'}>
+                <p className="lg:col-span-2 text-xs text-gray-400">Detailed volatility, order execution, strategy and safety tuning. Changes use the same Save Configuration button. Review the existing values before editing.</p>
+              <VolatilityClockCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <RegimeScalingCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <EntryModeLadderCard regimeConfig={regimeConfig} quoteCurrency={quoteCurrency} handleRegimeChange={handleRegimeChange} />
               <TakeProfitCard regimeConfig={regimeConfig} baseCurrency={baseCurrency} exchange={exchange} handleRegimeChange={handleRegimeChange} />
-              {exchange === 'coinbase' && <CoinbaseFeeTierCard key={pair || config.productId} configuredFeeRate={regimeConfig.feeRate} />}
               <RegimeDetectionCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <CelestialHierarchyCard regimeConfig={regimeConfig} baseCurrency={baseCurrency} handleRegimeChange={handleRegimeChange} />
               <MacroRegimeCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
@@ -743,9 +736,11 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
               <OrderExecutionCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <SafetyTailEventsCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
               <SystemHealthCard regimeConfig={regimeConfig} handleRegimeChange={handleRegimeChange} />
+              </div>
             </fieldset>
 
-            {/* Aggressiveness Presets Editor — full width */}
+            {/* Global presets remain independently saved and hidden in everyday view. */}
+            <div hidden={!advancedOpen} className={advancedOpen ? 'space-y-4' : 'hidden'}>
             {presetsError && !editingPresets && (
               <div role="alert" className="lg:col-span-2 flex items-center gap-3 text-sm text-yellow-400">
                 <span>{presetsError}</span>
@@ -821,6 +816,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
                 </fieldset>
               </SectionCard>
             )}
+            </div>
           </div>
         )}
 

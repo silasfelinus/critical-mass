@@ -37,6 +37,7 @@ describe('ConfigEditor preset save lifecycle', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(<ConfigEditor config={config} strategy="regime" />)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced Configuration' }))
     await screen.findByRole('button', { name: /Conservative/ })
     editConservativeFactor()
     fireEvent.click(screen.getByRole('button', { name: /Save Presets/ }))
@@ -79,6 +80,7 @@ describe('ConfigEditor preset save lifecycle', () => {
     }))
     render(<ConfigEditor config={config} strategy="regime" />)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced Configuration' }))
     await screen.findByRole('button', { name: /Conservative/ })
     editConservativeFactor()
     fireEvent.click(screen.getByRole('button', { name: /Save Presets/ }))
