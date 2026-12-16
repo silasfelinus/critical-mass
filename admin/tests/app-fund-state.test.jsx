@@ -139,7 +139,7 @@ it('keeps fund-view navigation reachable beside the populated running dry-run co
   })
   mount()
   const tabs = await screen.findByRole('navigation', { name: 'Fund views' })
-  for (const label of ['Dashboard', 'Cost Basis', 'Transactions', 'Charts', 'K8 Wildlife', 'Config', 'API Keys', 'Logs']) {
+  for (const label of ['Dashboard', 'Cost Basis', 'Transactions', 'Charts', 'Config', 'API Keys', 'Logs']) {
     expect(screen.getByRole('link', { name: label })).toBeTruthy()
   }
   expect(screen.getByText('DRY-RUN')).toBeTruthy()
@@ -148,7 +148,8 @@ it('keeps fund-view navigation reachable beside the populated running dry-run co
   for (const label of ['Reset', 'Close Fund', 'Stop']) {
     expect(screen.getByRole('button', { name: label, exact: true })).toBeTruthy()
   }
-  expect(tabs.querySelectorAll('a')).toHaveLength(8)
+  expect(tabs.querySelectorAll('a')).toHaveLength(7)
+  expect(screen.queryByRole('link', { name: 'K8 Wildlife' })).toBeNull()
 
   for (const [label, route] of [['Config', 'config'], ['Charts', 'charts'], ['Logs', 'logs']]) {
     fireEvent.click(screen.getByRole('link', { name: label }))
@@ -346,4 +347,17 @@ it('does not report real-money mode from a missing runtime flag', async () => {
   await screen.findByText('MODE UNKNOWN')
   expect(screen.getByText('Running')).toBeTruthy()
   expect(screen.queryByText('REAL MONEY')).toBeNull()
+})
+
+it('redirects an old fund wildlife URL back to the same fund without opening a separate shell', async () => {
+  window.history.replaceState({}, '', '/gemini/BTC-USDC/k8')
+  const pushState = vi.spyOn(window.history, 'pushState')
+  try {
+    mount()
+    await waitFor(() => expect(window.location.pathname).toBe('/gemini/BTC-USDC'))
+    expect(pushState).not.toHaveBeenCalled()
+    expect(screen.queryByRole('link', { name: 'K8 Wildlife' })).toBeNull()
+  } finally {
+    pushState.mockRestore()
+  }
 })
