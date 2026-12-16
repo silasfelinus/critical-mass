@@ -80,10 +80,11 @@ it('shows Coinbase portfolio scope and warns on transfer permission', async () =
   })))
   render(<KeysConfig exchange="coinbase" funds={[]} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Test Connection' }))
-  await screen.findByText('✓ Connected to Coinbase')
-  expect(screen.getByText(/Portfolio: dedicated-test-portfolio/)).toBeTruthy()
-  expect(screen.getByText(/Warning: transfer permission is enabled/)).toBeTruthy()
-  expect(screen.getByText(/connection alone does not prove isolation/)).toBeTruthy()
+  const heading = await screen.findByText('✓ Connected to Coinbase')
+  const visibleResult = heading.parentElement.textContent
+  expect(visibleResult).toContain('Portfolio: dedicated-test-portfolio')
+  expect(visibleResult).toContain('Warning: transfer permission is enabled')
+  expect(visibleResult).toContain('connection alone does not prove isolation')
   // The live region is populated by an effect after the visible result renders.
   await waitFor(() => {
     const announcement = screen.getByRole('status').textContent
