@@ -144,7 +144,7 @@ it('keeps fund-view navigation reachable beside the populated running dry-run co
   }
   expect(screen.getByText('DRY-RUN')).toBeTruthy()
   expect(screen.getByText('Running')).toBeTruthy()
-  expect(screen.getByText('Live')).toBeTruthy()
+  expect(screen.getByText('WS connected')).toBeTruthy()
   for (const label of ['Reset', 'Close Fund', 'Stop']) {
     expect(screen.getByRole('button', { name: label, exact: true })).toBeTruthy()
   }
@@ -320,4 +320,30 @@ it('reconciles status when the tab becomes visible and detaches its listeners on
   page.unmount()
   expect(socket.count('regime:state')).toBe(0)
   expect(socket.count('connect')).toBe(0)
+})
+
+it('distinguishes the stopped engine, saved paper mode, and websocket connection', async () => {
+  read.mockImplementation(url => {
+    if (url.includes('/summary')) return response({ config: config(111, true) })
+    if (url.includes('/regime/status')) return response(status(false, false))
+    return response({})
+  })
+  mount()
+  await screen.findByText('DRY-RUN (saved)')
+  expect(screen.getByText('Stopped')).toBeTruthy()
+  expect(screen.getByText('WS connected')).toBeTruthy()
+  expect(screen.queryByText('REAL MONEY')).toBeNull()
+  expect(screen.queryByText('Live', { exact: true })).toBeNull()
+})
+
+it('does not report real-money mode from a missing runtime flag', async () => {
+  read.mockImplementation(url => {
+    if (url.includes('/summary')) return response({ config: config(111, true) })
+    if (url.includes('/regime/status')) return response({ status: { isRunning: true } })
+    return response({})
+  })
+  mount()
+  await screen.findByText('MODE UNKNOWN')
+  expect(screen.getByText('Running')).toBeTruthy()
+  expect(screen.queryByText('REAL MONEY')).toBeNull()
 })

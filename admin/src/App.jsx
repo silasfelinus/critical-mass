@@ -465,7 +465,7 @@ function AppContent() {
       }
       setStatusError(null)
       setRegimeRunning(data.status?.isRunning || false)
-      setRegimeDryRun(data.status?.isDryRun || false)
+      setRegimeDryRun(typeof data.status.isDryRun === 'boolean' ? data.status.isDryRun : null)
       setRegimeLifecycle(data.status?.lifecycle?.lifecycle || 'active')
     } catch (err) {
       if (err?.name !== 'AbortError') throw err
@@ -646,7 +646,7 @@ function AppContent() {
       }
       setStatusError(null)
       setRegimeRunning(state.isRunning)
-      setRegimeDryRun(Boolean(state.isDryRun))
+      setRegimeDryRun(typeof state.isDryRun === 'boolean' ? state.isDryRun : null)
       setRegimeLifecycle(state.lifecycle || 'active')
     },
     onReconcile: fetchRegimeStatus,
@@ -813,9 +813,19 @@ function AppContent() {
                   )}
                 {!fundsUnavailable && currentStrategy === 'regime' && regimeRunning !== null && (<>
 
-                    {regimeDryRun && (
+                    {regimeRunning && regimeDryRun === true && (
                       <span className="px-1.5 md:px-2 py-0.5 md:py-1 bg-purple-900/50 border border-purple-500 text-purple-400 text-2xs md:text-xs font-medium rounded-sm">
                         DRY-RUN
+                      </span>
+                    )}
+                    {regimeRunning && regimeDryRun !== true && (
+                      <span className="px-1.5 text-xs text-yellow-300" title="Mode reported by the running engine">
+                        {regimeDryRun === false ? 'REAL MONEY' : 'MODE UNKNOWN'}
+                      </span>
+                    )}
+                    {!regimeRunning && (
+                      <span className="px-1.5 text-xs text-gray-300" title="Saved configuration for the next start; engine is stopped">
+                        {summary?.config?.dryRun === true ? 'DRY-RUN (saved)' : summary?.config?.dryRun === false ? 'REAL MONEY (saved)' : 'MODE UNKNOWN'}
                       </span>
                     )}
                     {regimeLifecycle === 'draining' && (
@@ -837,7 +847,7 @@ function AppContent() {
                     <div className="flex items-center gap-1 md:gap-1.5 text-xs md:text-sm">
                       <span className={`w-1.5 md:w-2 h-1.5 md:h-2 rounded-full ${wsConnected ? 'bg-blue-500' : 'bg-red-500'}`} />
                       <span className={wsConnected ? 'text-blue-400' : 'text-red-400'}>
-                        {wsConnected ? 'Live' : 'Offline'}
+                        {wsConnected ? 'WS connected' : 'WS offline'}
                       </span>
                     </div>
                     {regimeRunning ? (
