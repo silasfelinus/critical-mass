@@ -4,6 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import AddFundModal from '../src/components/AddFundModal'
 import dogePilot from '../../docs/doge-pilot-fund.example.json'
 
+// Match the existing modal tests: jsdom has no native dialog modality.
+HTMLDialogElement.prototype.showModal = function () { this.open = true }
+HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')) }
+
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 it('prepares an exact stopped paper pilot without sending anything until Create Fund', async () => {
