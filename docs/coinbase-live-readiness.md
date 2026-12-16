@@ -37,7 +37,7 @@ No live start until the operator has confirmed the intended portfolio, credentia
 
 ## DOGE-USD $100 execution pilot
 
-Use a new fund, not the existing BTC simulation. The user-selected funded allocation and independent ceiling are both 100 USD. The example request in [doge-pilot-fund.example.json](doge-pilot-fund.example.json) is for the existing Add Fund API, not a replacement for the application's entire config.json. It creates a disabled dry-run fund; it does not authorize live trading.
+In the updated Add Fund dialog, choose **Prepare $100 DOGE paper pilot**, then **Create Fund**. The preset locks the amount, pair and dry-run mode for that request. Use a new fund, not the existing BTC simulation. The user-selected funded allocation and independent ceiling are both 100 USD. The example request in [doge-pilot-fund.example.json](doge-pilot-fund.example.json) is for the existing Add Fund API, not a replacement for the application's entire config.json. It creates a disabled dry-run fund; it does not authorize live trading.
 
 Coinbase product metadata observed on 2026-12-15: DOGE-USD spot, base increment 0.1 DOGE, base minimum 0.1 DOGE, quote/price increment 0.00001 USD, quote minimum 1 USD. Recheck these at runtime; a visible product is not evidence of account eligibility. The Coinbase adapter floors both quantities and price ticks from fetched product details.
 

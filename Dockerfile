@@ -11,6 +11,7 @@ RUN cd admin && npm ci
 
 COPY admin/ ./admin/
 COPY shared/ ./shared/
+COPY docs/doge-pilot-fund.example.json ./docs/doge-pilot-fund.example.json
 RUN cd admin && npm run build
 
 # ─── Stage 2: Production runtime ──────────────────────────────
