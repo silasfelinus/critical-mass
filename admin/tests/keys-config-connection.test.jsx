@@ -81,7 +81,7 @@ it('shows Coinbase portfolio scope and warns on transfer permission', async () =
   render(<KeysConfig exchange="coinbase" funds={[]} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Test Connection' }))
   await screen.findByText('✓ Connected to Coinbase')
-  expect(screen.getByRole('status').textContent).toContain('Portfolio: dedicated-test-portfolio')
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Portfolio: dedicated-test-portfolio'))
   expect(screen.getByRole('status').textContent).toContain('Warning: transfer permission is enabled')
   expect(screen.getByRole('status').textContent).toContain('connection alone does not prove isolation')
 })
