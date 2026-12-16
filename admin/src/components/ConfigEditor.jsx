@@ -2,6 +2,7 @@ import { FormInput, FormSelect, SectionCard } from './config/ConfigFormControls'
 import { VolatilityClockCard, RegimeScalingCard, EntryModeLadderCard, TakeProfitCard, RegimeDetectionCard, CelestialHierarchyCard, MacroRegimeCard, TpAutoManagementCard, RiskCapsCard, OrderExecutionCard, SafetyTailEventsCard, SystemHealthCard } from './config/RegimeConfigCards'
 import { describeConfigSaveError } from '../utils/configSaveError.mjs'
 import CoinbaseFeeTierCard from './config/CoinbaseFeeTierCard'
+import dogePilot from '../../../docs/doge-pilot-fund.example.json'
 import { apiGet, apiPost, apiPut, apiPatch } from '../utils/apiClient'
 import { buildSavePayload } from '../utils/configSavePayload.mjs'
 import { INTERVAL_OPTIONS } from '../utils/intervals.mjs'
@@ -33,6 +34,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
     restartWarningRef.current = notify('warning', message, { sticky: true })
   }
   const [isDirty, setIsDirty] = useState(false)
+  const [paperPilotStaged, setPaperPilotStaged] = useState(false)
   const [presets, setPresets] = useState(null)
   const [editingPresets, setEditingPresets] = useState(null)
   const [presetsError, setPresetsError] = useState(null)
@@ -209,6 +211,21 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
   const regimeConfig = config.regime || {}
 
   const pairQuery = pair ? `?pair=${encodeURIComponent(pair)}` : ''
+  const isDogePilotFund = isRegime && exchange === 'coinbase' &&
+    (pair || config.productId) === 'DOGE-USD' && config.productId === 'DOGE-USD'
+  const canStagePaperPilot = isDogePilotFund && engineRunning === false &&
+    baselineRef.current?.dryRun === true && config.dryRun === true &&
+    baselineRef.current?.regime?.depositedCapital === 100 &&
+    regimeConfig.depositedCapital === 100
+  const stagePaperPilot = () => {
+    if (!canStagePaperPilot || pendingWriteRef.current > 0) return
+    // Existing funds may have a different accounting balance from prior cycles.
+    // Do not reset capital, holdings, allocation, lifecycle, or trading mode.
+    const { depositedCapital, maxUsdcDeployed, maxDeploymentPercent, ...settings } = dogePilot.regime
+    setConfig(prev => ({ ...prev, regime: { ...prev.regime, ...settings } }))
+    setIsDirty(true)
+    setPaperPilotStaged(true)
+  }
 
   // Operator-facing reason for a failed config write. A reply that was never
   // read (status 0) has no body, so the client's own message stands in for it.
@@ -218,6 +235,10 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
 
   const handleSave = async () => {
     if (pendingWriteRef.current > 0) return // a toggle (or another save) is already in flight
+    if (paperPilotStaged && !canStagePaperPilot) {
+      notify('error', 'Stop the engine and confirm saved dry-run mode and $100 deposited capital before saving paper pilot settings.')
+      return
+    }
     pendingWriteRef.current += 1
     setSaving(true)
     const payload = buildSavePayload(config, baselineRef.current)
@@ -228,6 +249,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
         if (result.config) loadDraft(result.config)
         dismissRestartWarning()
         notify('success', 'Configuration saved!')
+        setPaperPilotStaged(false)
         setIsDirty(false)
         onSave?.()
       } else if (result.persisted === true) {
@@ -236,6 +258,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
         // that a restart is required; reverting here would display stale state.
         if (result.config) loadDraft(result.config)
         setIsDirty(false)
+        setPaperPilotStaged(false)
         warnRestartNeeded('Configuration saved, but the live engine is still using the previous settings. Restart the engine to apply it.')
         onSave?.()
       } else {
@@ -251,6 +274,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
     if (initialConfig) {
       loadDraft(initialConfig)
       setIsDirty(false)
+      setPaperPilotStaged(false)
     }
   }
 
@@ -475,7 +499,7 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
               label="Dry Run"
               checked={Boolean(config.dryRun)}
               onChange={handleToggleDryRun}
-              disabled={locked}
+              disabled={locked || paperPilotStaged}
               colorOn="bg-yellow-500"
             />
           </div>
@@ -493,6 +517,16 @@ function ConfigEditor({ config: initialConfig, onSave, exchange = 'coinbase', pa
             >
               {restarting ? 'Restarting…' : 'Restart Engine'}
             </Button>
+          </div>
+        )}
+
+        {isDogePilotFund && (
+          <div className="mb-4 p-3 rounded-sm border border-purple-700/50 bg-purple-900/20 space-y-2">
+            <div className="text-sm font-medium text-purple-300">$100 DOGE paper pilot</div>
+            <p className="text-xs text-gray-300">Stage a $10 base entry, $5 minimum entry, $100 independent deployment ceiling, 0.9% fee estimate, and turn off automatic sizing and TP tuning. Existing deposited capital, dynamic deployment cap, holdings and trading mode are not reset.</p>
+            <Button variant="secondary" size="sm" disabled={locked || !canStagePaperPilot} onClick={stagePaperPilot}>Load paper pilot settings</Button>
+            {!canStagePaperPilot && <p className="text-xs text-yellow-300">Available only for a stopped DOGE-USD fund with confirmed saved dry-run mode and $100 deposited capital.</p>}
+            {paperPilotStaged && <p role="status" className="text-xs text-yellow-300">Settings staged. Review the fields and use Save Configuration or Reset. No order or start request has been sent.</p>}
           </div>
         )}
 

@@ -37,7 +37,7 @@ describe('ConfigEditor shared write gate (issue #455)', () => {
   it('handleSave synchronously refuses to start while any write is pending, and claims the gate for its own duration', () => {
     assert.match(
       configEditorSource,
-      /const handleSave = async \(\) => \{\s*if \(pendingWriteRef\.current > 0\) return[^\n]*\n\s*pendingWriteRef\.current \+= 1\s*\n\s*setSaving\(true\)/,
+      /const handleSave = async \(\) => \{\s*if \(pendingWriteRef\.current > 0\) return[^\n]*\n\s*if \(paperPilotStaged && !canStagePaperPilot\) \{\s*notify\([^\n]+\)\s*return\s*\}\s*pendingWriteRef\.current \+= 1\s*\n\s*setSaving\(true\)/,
     )
     assert.match(
       configEditorSource,
@@ -83,7 +83,7 @@ describe('ConfigEditor shared write gate (issue #455)', () => {
   })
 
   it('gates both top-level toggles, Save, and Reset with the shared render state', () => {
-    const toggleDisabled = [...configEditorSource.matchAll(/<ToggleSwitch\b[\s\S]{0,220}?disabled={locked}/g)]
+    const toggleDisabled = [...configEditorSource.matchAll(/<ToggleSwitch\b[\s\S]{0,220}?disabled={locked(?: \|\| paperPilotStaged)?}/g)]
     assert.ok(toggleDisabled.length >= 2, 'expected both Enabled and Dry Run ToggleSwitch usages to gate on `locked`')
     assert.match(
       configEditorSource,
