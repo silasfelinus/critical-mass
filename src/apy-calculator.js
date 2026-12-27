@@ -9,6 +9,7 @@
 const { roundAsset, roundUSDC } = require('./volatility-utils');
 const { createContextLogger } = require('./logger');
 const { DEFAULT_MAX_USDC_DEPLOYED } = require('./fund-defaults');
+const { getEffectiveDeploymentCap } = require('./deployment-budget');
 
 /**
  * Calculate APY and return metrics.
@@ -49,7 +50,7 @@ const { DEFAULT_MAX_USDC_DEPLOYED } = require('./fund-defaults');
 const calculateApyMetrics = (positionState, config, marketState) => {
   const now = Date.now();
   const startTime = positionState.engineStartTime;
-  const maxUsdcDeployed = config.maxUsdcDeployed || DEFAULT_MAX_USDC_DEPLOYED;
+  const maxUsdcDeployed = config.maxUsdcDeployed ?? DEFAULT_MAX_USDC_DEPLOYED;
   const realizedReturn = positionState.realizedPnL || 0;
 
   const autoDerivedCapital = Math.max(0, roundUSDC(maxUsdcDeployed - realizedReturn));
@@ -72,7 +73,10 @@ const calculateApyMetrics = (positionState, config, marketState) => {
     .reduce((sum, o) => sum + (o.sizeUsdc || 0), 0);
   const additionalCycleCost = Math.max(0, (positionState.totalCostBasis || 0) - bodyCost);
   const deployedInPosition = bodyCost + pendingEntryCost + pendingLadderCost + additionalCycleCost;
-  const availableCapital = Math.max(0, maxUsdcDeployed - deployedInPosition);
+  // Configured new-buy headroom, not exchange cash. The independent ceiling
+  // and deployment percentage also bind a paper pilot after capital growth.
+  const effectiveDeploymentCap = getEffectiveDeploymentCap({ ...config, maxUsdcDeployed });
+  const availableCapital = Math.max(0, effectiveDeploymentCap - deployedInPosition);
   const currentPrice = marketState.lastPrice || 0;
 
   // Legacy aliases
@@ -107,7 +111,7 @@ const calculateApyMetrics = (positionState, config, marketState) => {
   // Zero return template
   const zeroMetrics = {
     engineStartTime: startTime,
-    depositedCapital, maxUsdcDeployed, deployedInPosition, availableCapital,
+    depositedCapital, maxUsdcDeployed, effectiveDeploymentCap, deployedInPosition, availableCapital,
     originalCapital, initialCapital, currentCapital, deployedCapital,
     elapsedMs: startTime ? now - startTime : 0,
     elapsedDays: 0,
@@ -179,6 +183,7 @@ const calculateApyMetrics = (positionState, config, marketState) => {
     engineStartTime: startTime,
     depositedCapital: roundUSDC(depositedCapital),
     maxUsdcDeployed: roundUSDC(maxUsdcDeployed),
+    effectiveDeploymentCap: roundUSDC(effectiveDeploymentCap),
     deployedInPosition: roundUSDC(deployedInPosition),
     availableCapital: roundUSDC(availableCapital),
     originalCapital: roundUSDC(originalCapital),

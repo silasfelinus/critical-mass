@@ -98,12 +98,25 @@ describe('engine status projection', () => {
 
   it('uses dry-run orders for stale timing while preserving the separate simulated payload', () => {
     const engine = makeEngine(true);
-    const dryRun = { pendingOrders: [{ orderId: 'sim-entry', type: 'entry', staleMs: 987 }] };
-    engine._getConfig().orderStaleMs = 654;
+    const pnl = { realizedPnL: 7.9, realizedAssetPnL: 100, bodyRealizedPnL: 7.9, bodyRealizedAssetPnL: 100 };
+    const dryRun = { pendingOrders: [{ orderId: 'sim-entry', type: 'entry', staleMs: 987 }], pnl };
+    const position = engine._getPositionState();
+    Object.assign(position, {
+      engineStartTime: Date.now() - 10 * 86400000,
+      totalAsset: 1000,
+      totalCostBasis: 50,
+      celestialBodies: [{ id: 'paper-body', tier: 'moon', assetQty: 1000, costBasis: 50 }],
+    });
+    Object.assign(engine._getConfig(), { orderStaleMs: 654, depositedCapital: 100 });
+    engine._getMarketState().lastPrice = 0.045;
+    engine.getFillLedger().getDerivedRealizedPnL = () => {
+      throw new Error('live ledger lookup in paper accounting');
+    };
     engine._test.setOrderExecutor({
       capabilities: { liveReconciliation: false },
       getPendingOrdersList: () => { throw new Error('live order lookup in dry-run'); },
       getDryRunState: () => dryRun,
+      getSimulatedPnL: () => pnl,
       getPendingCounts: () => ({ entries: 1, total: 1 }),
     });
     const status = engine.getStatus();
@@ -113,5 +126,13 @@ describe('engine status projection', () => {
     assert.deepEqual(status.placementIntents, []);
     assert.equal(status.pendingEntryStaleMs, 987);
     assert.equal(status.effectiveStaleMs, 654);
+    assert.equal(status.position.realizedPnL, 7.9);
+    assert.equal(status.position.realizedAssetPnL, 100);
+    assert.equal(status.position.heldAssetCostBasis, 50);
+    assert.equal(status.apy.realizedReturn, 7.9);
+    assert.equal(status.apy.totalAssetReturn, 100);
+    assert.equal(status.apy.unrealizedReturn, -0.5);
+    assert.equal(status.apy.totalReturn, 7.4);
+    assert.equal(engine.getState().apy.totalReturn, 7.4, 'repeated refresh must not accumulate P&L');
   });
 });

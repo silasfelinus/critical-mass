@@ -6,8 +6,9 @@
  * every save runs first. Extracted verbatim from regime-engine.
  *
  * `refreshRealizedFromCyclePairs` stays the single source of truth for
- * positionState.realizedPnL / realizedAssetPnL (derived from the fill ledger's
- * per-sell annotations, never accumulated) — see docs/pnl-architecture.md.
+ * positionState.realizedPnL / realizedAssetPnL (live: derived from the fill
+ * ledger's per-sell annotations; dry-run: the simulated executor's counters)
+ * — see docs/pnl-architecture.md. Never mix these two sources.
  *
  * `positionState` is passed directly: the engine keeps one object identity
  * (replacePositionState, #1594). `getOrderExecutor` is an accessor because the
@@ -43,6 +44,7 @@ const createEngineStatePersistence = ({
    * shutdown save and the backup flush so they cannot drift (#113, #1357).
    */
   const snapshotDryRunState = () => {
+    refreshRealizedFromCyclePairs();
     persistEpisodeState();
 
     // Persist macro regime state into position for recovery
@@ -137,7 +139,7 @@ const createEngineStatePersistence = ({
   /**
    * Refresh positionState.realizedPnL and positionState.realizedAssetPnL.
    *
-   * SINGLE SOURCE OF TRUTH: both fields are derived from buy↔sell pairing
+   * LIVE SOURCE OF TRUTH: both fields are derived from buy↔sell pairing
    * in the fill ledger. Each buy carries the orderId of the sell that
    * consumed it; each sell sums its paired buys' cost. closed-trades.json
    * is an audit log only — it is NOT consulted here.
@@ -154,6 +156,20 @@ const createEngineStatePersistence = ({
    * Safe to call on every state save and status emit (side-effect-free).
    */
   const refreshRealizedFromCyclePairs = () => {
+    if (isDryRun) {
+      // Simulated orders never enter the live fill ledger. Reading it here
+      // (even an empty one) overwrites paper profits, reserves and cost basis,
+      // making the full value of open paper positions appear to be profit.
+      const simulated = getOrderExecutor().getSimulatedPnL();
+      positionState.realizedPnL = simulated.realizedPnL;
+      positionState.realizedAssetPnL = simulated.realizedAssetPnL;
+      positionState.heldAssetCostBasis = positionState.totalCostBasis || 0;
+      if (positionState.celestialState) {
+        positionState.celestialState.bodiesRealizedPnL = simulated.bodyRealizedPnL;
+        positionState.celestialState.bodiesRealizedAssetPnL = simulated.bodyRealizedAssetPnL;
+      }
+      return;
+    }
     const derived = fillLedger.getDerivedRealizedPnL();
     positionState.realizedPnL = derived.realizedPnL;
     positionState.realizedAssetPnL = derived.realizedAssetPnL;

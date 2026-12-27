@@ -46,3 +46,52 @@ Set the independent Fixed deployment limit to 100 in Risk Caps (in addition to d
 Before any live activation, confirm that the portfolio ID returned by the bot's own key is the dedicated pilot portfolio, and verify its USD and DOGE balances. Do not accidentally expose the rest of the account or the BTC paper experiment. Use the existing operator authentication and normal Add Fund/Config UI, or submit the example to the authenticated Add Fund route. Do not create a second DOGE-USD fund if one already exists; inspect its state first.
 
 For an existing stopped Coinbase DOGE-USD fund with saved Dry Run enabled and exactly $100 deposited capital, Config → **Load paper pilot settings** stages the pilot parameters for review. Save Configuration persists them; Reset discards them. The action does not change deposited capital, the existing dynamic cap, deployment percentage, trading mode, or holdings, and does not start the fund. Review any previously configured lower limits before testing.
+
+
+## Independent paper-run accounting gate
+
+A simulation must not use the live fill ledger to derive its paper P&L or
+open cost basis. The running dry-run engine and persisted dry-run snapshot
+now derive those fields from the simulated executor and position. The APY
+headroom reflects configured percentage and fixed deployment limits; it is
+not the Coinbase account balance or a guarantee of quote cash availability.
+
+The strategy's cycle P&L model and retained-asset counters are not an
+independent reconstruction of cash and inventory. In particular, prorating
+the cost of a sell while treating retained asset as zero-cost can overstate
+aggregate mark-to-market gain. The dry-run executor also reconstructs a
+holdback from price and a ratio, rather than always measuring the actual net
+quantity retained. Do not call historical paper profit investment return
+until these quantities and cash flows reconcile.
+
+Using a **copy** of the fund's per-fund `dry-run-state.json` from a consistent
+backup, run the read-only reconciliation (substitute the original deposited
+quote principal and a contemporaneous mark price):
+
+```sh
+node scripts/audit-paper-fund.js <copied-dry-run-state.json> <principal> <mark-price>
+```
+
+The audit assumes a cash-only initial allocation with no capital adjustments,
+external inventory or transfers. It reconstructs buy debits and sell credits
+from simulated fills, checks retained history against lifetime bought/sold
+quantities, computes quote cash plus net asset at the mark, and compares that
+with the strategy model. It also compares a same-principal buy-and-hold mark
+from the first filled entry and reports static inventory price shocks. These
+are estimates from simulation records, not actual exchange fills, and not a
+replay of the strategy under falling prices. A truncated history, duplicate
+or invalid fills, negative cash/inventory, or a discrepancy is a launch
+blocker. Exit 0 only means this limited reconciliation passed; it does not
+approve live activation. The script never edits state, connects to an exchange,
+or places an order.
+
+Before enabling a live pilot, also verify fee-inclusive execution with actual
+exchange fills; the paper executor fills whole orders when its price trigger
+is crossed without reproducing queue position, volume, partial fills or
+exchange rejection conditions. Run restart, duplicate-delivery, insufficient
+balance, drawdown, and stop/cancel checks against the intended version using
+mocked exchange responses. Verify a separately approved and funded portfolio
+against the bot's own key, the independent deployment ceiling, and the exact
+USD balance (not total portfolio value, existing DOGE or USDC). Preserve the
+paper snapshot and the existing live state; never convert simulated holdings
+or introduce new orders as part of this audit.
