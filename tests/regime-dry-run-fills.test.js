@@ -53,7 +53,7 @@ describe('regime dry-run fill handlers', () => {
     assert.equal(h.events[0][0], 'buy_filled');
   });
 
-  it('onSellFill closes the body cycle, grows capital by pnl, and resets', async () => {
+  it('onSellFill closes the body cycle, credits net cash after the full body cost, and resets', async () => {
     const h = makeHarness();
     await h.handlers.onBuyFill('b1', 1, 100, 100);
     const body = h.getState().celestialBodies[0];
@@ -61,8 +61,8 @@ describe('regime dry-run fill handlers', () => {
     const s = h.getState();
     assert.equal(s.celestialBodies.length, 0);
     assert.equal(s.cyclesCompleted, 1);
-    assert.equal(h.config.maxUsdcDeployed, 1005);
-    assert.ok(h.calls.some(c => c[0] === 'updateConfig' && c[1].maxUsdcDeployed === 1005));
+    assert.equal(h.config.maxUsdcDeployed, 950.5);
+    assert.ok(h.calls.some(c => c[0] === 'updateConfig' && c[1].maxUsdcDeployed === 950.5));
     assert.ok(h.calls.some(c => c[0] === 'reset'));
     assert.ok(h.events.some(e => e[0] === 'body_tp_filled'));
     assert.equal(h.calls.at(-1)[0], 'save');
@@ -73,7 +73,7 @@ describe('regime dry-run fill handlers', () => {
     Object.assign(h.getState(), { totalAsset: 2, avgCostBasis: 100, totalCostBasis: 200, cycleBuys: 2 });
     await h.handlers.onSellFill('unknown', 1, 101, 101, 3);
     assert.equal(h.getState().cyclesCompleted, 1);
-    assert.equal(h.config.maxUsdcDeployed, 1003);
+    assert.equal(h.config.maxUsdcDeployed, 901);
     assert.ok(h.events.some(e => e[0] === 'tp_filled'));
     assert.ok(h.calls.some(c => c[0] === 'reset'));
   });

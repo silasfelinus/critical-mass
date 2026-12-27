@@ -51,11 +51,11 @@ describe('createEngineStatePersistence (issue #1604)', () => {
   });
 
   it('snapshots paper accounting from the simulated executor instead of live fills', () => {
-    const simulated = { realizedPnL: 7, realizedAssetPnL: 2, bodyRealizedPnL: 5, bodyRealizedAssetPnL: 1 };
+    const simulated = { status: 'ACCOUNTED', realizedPnL: 7, reserves: 2, activeCost: 80 };
     const { api, positionState } = make({
       isDryRun: true,
       fillLedger: { getDerivedRealizedPnL: () => assert.fail('live ledger read') },
-      getOrderExecutor: () => ({ getSimulatedPnL: () => simulated, exportState: () => ({}) }),
+      getOrderExecutor: () => ({ getPaperAccounting: () => simulated, exportState: () => ({}) }),
       tpOptimizer: { exportState: () => ({}) },
       sizeOptimizer: { exportState: () => ({}) },
     });
@@ -64,8 +64,8 @@ describe('createEngineStatePersistence (issue #1604)', () => {
     assert.equal(snapshot.position.realizedPnL, 7);
     assert.equal(snapshot.position.realizedAssetPnL, 2);
     assert.equal(snapshot.position.heldAssetCostBasis, 80);
-    assert.equal(snapshot.position.celestialState.bodiesRealizedPnL, 5);
-    assert.equal(snapshot.position.celestialState.bodiesRealizedAssetPnL, 1);
+    assert.equal(snapshot.position.celestialState.bodiesRealizedPnL, 7);
+    assert.equal(snapshot.position.celestialState.bodiesRealizedAssetPnL, 2);
   });
 
   it('describeReloadBlocker reports the first blocker in priority order, else null', () => {

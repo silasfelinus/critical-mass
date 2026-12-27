@@ -117,6 +117,7 @@ describe('engine status projection', () => {
       getPendingOrdersList: () => { throw new Error('live order lookup in dry-run'); },
       getDryRunState: () => dryRun,
       getSimulatedPnL: () => pnl,
+      getPaperAccounting: () => ({ status: 'ACCOUNTED', realizedPnL: 7.9, reserves: 100, activeCost: 50 }),
       getPendingCounts: () => ({ entries: 1, total: 1 }),
     });
     const status = engine.getStatus();

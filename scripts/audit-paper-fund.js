@@ -53,8 +53,8 @@ function auditPaperFund(snapshot, principal, mark) {
       // Historical simulated sells retain P&L and sold-unit cost basis,
       // not the net proceeds themselves. Reverse their booking equation;
       // this is an estimate from simulated records, not an exchange fill.
-      const proceeds = fill.pnl + size * fill.avgCostBasis;
-      if (!Number.isFinite(fill.pnl) || !positive(fill.avgCostBasis) ||
+      const proceeds = fill.netProceeds ?? (fill.pnl + size * fill.avgCostBasis);
+      if ((fill.netProceeds === undefined && (!Number.isFinite(fill.pnl) || !positive(fill.avgCostBasis))) ||
           !Number.isFinite(proceeds) || proceeds < 0 || proceeds > gross + 1e-8) {
         errors.push('Sell fill missing valid implied net proceeds');
         continue;
@@ -81,9 +81,14 @@ function auditPaperFund(snapshot, principal, mark) {
   const held = bought - sold;
   const equity = cash + held * mark;
   const netPnl = equity - principal;
-  const reserves = (e.simulatedRealizedAssetPnL ?? 0) +
+  const hasCanonicalProjection = e.paperLedger?.version === 1 && e.paperLedger.valid === true;
+  if (hasCanonicalProjection && (!close(e.paperLedger.buyDebits, buyDebits, 0.01) ||
+      !close(e.paperLedger.sellCredits, sellCredits, 0.01) || e.paperLedger.fillCount !== ids.size)) {
+    discrepancies.push('Persisted paper cash ledger differs from complete independent fill history');
+  }
+  const reserves = hasCanonicalProjection ? position.realizedAssetPnL : (e.simulatedRealizedAssetPnL ?? 0) +
     (e.simulatedBodyRealizedBtcPnL ?? e.simulatedSatelliteRealizedBtcPnL ?? 0);
-  const strategyProfit = (e.simulatedRealizedPnL ?? 0) +
+  const strategyProfit = hasCanonicalProjection ? position.realizedPnL : (e.simulatedRealizedPnL ?? 0) +
     (e.simulatedBodyRealizedPnL ?? e.simulatedSatelliteRealizedPnL ?? 0);
   const modelHeld = position.totalAsset + reserves;
   const modelPnl = strategyProfit + modelHeld * mark - position.totalCostBasis;

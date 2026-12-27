@@ -506,6 +506,15 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
 
   validateExecutor(orderExecutor, isDryRun ? 'dry-run' : 'live');
 
+  // In paper mode no real wallet funds may subsidize the simulated account.
+  // Keep both quote balance and fund deployment checks; live keeps the
+  // existing exchange lookup and fail-closed behavior unchanged.
+  const lookupEntryQuote = (quoteCurrency) => {
+    if (!isDryRun) return lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency));
+    const account = orderExecutor.getPaperAccounting(positionState);
+    return Promise.resolve(account.status === 'ACCOUNTED' ? { available: String(account.availableQuote) } : null);
+  };
+
   // `let` so the #196 reconcile lock-release test can inject a mock with a
   // controllable deferred promise; no production reassignment.
   let recoveryModule = createRecoveryModule(exchange, adapter, productId);
@@ -886,8 +895,8 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     // as "no fresh reading" and correctly keeps the last verified balance,
     // since a transient failure is expected to recover on its own.
     const balanceAmbiguous = sharingQuote.length > 1;
-    const quoteBalance = (!balanceAmbiguous && typeof adapter.getAccountBalance === 'function')
-      ? await lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency))
+    const quoteBalance = (isDryRun || (!balanceAmbiguous && typeof adapter.getAccountBalance === 'function'))
+      ? await lookupEntryQuote(quoteCurrency)
       : null;
     const availableBalance = quoteBalance ? (parseFloat(quoteBalance.available) || 0) : 0;
 
@@ -4192,6 +4201,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     if (engineLocks.isMutatingPosition()) return null;
     // realizedPnL / realizedAssetPnL are derived lazily from the ledger; refresh
     // them so a just-filled TP's proceeds and holdback are in the equity.
+    if (isDryRun && orderExecutor.getPaperAccounting(positionState, price).status !== 'ACCOUNTED') return null;
     refreshRealizedFromCyclePairs();
     const { equity, capitalBase } = computeFundEquity(positionState, config, price);
     const wasPaused = riskManager.getState().isDrawdownPaused;
@@ -5216,7 +5226,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
       // Calculate remaining budget, capped at actual available balance
       let remainingBudget = getEffectiveDeploymentCap(config) - getAllocatedCapital();
       const quoteCurrency = getQuoteCurrency(productId);
-      const quoteBalance = await lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency));
+      const quoteBalance = await lookupEntryQuote(quoteCurrency);
       if (!quoteBalance) {
         // Can't verify balance — skip ladder to avoid placing orders we can't fund
         return;
@@ -5403,7 +5413,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     // available quote balance so a maxUsdcDeployed cap above funded capital can't
     // make the engine hot-loop on unfundable orders. Mirror the ladder path.
     const quoteCurrency = getQuoteCurrency(productId);
-    const quoteBalance = await lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency));
+    const quoteBalance = await lookupEntryQuote(quoteCurrency);
     const availableQuote = quoteBalance ? (parseFloat(quoteBalance.available) || 0) : null;
     // Re-read held cost after the asynchronous wallet lookup. Both the fund
     // ceiling and available wallet cash must cover notional plus estimated fee.
@@ -6475,7 +6485,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
    */
   const getDryRunPnL = () => {
     if (isDryRun) {
-      return orderExecutor.getSimulatedPnL();
+      return orderExecutor.getSimulatedPnL(positionState, marketState.lastPrice);
     }
     return null;
   };
@@ -7088,7 +7098,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
 
     // Fetch actual exchange balance to cap budget at reality
     const quoteCurrency = getQuoteCurrency(productId);
-    const quoteBalance = await lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency));
+    const quoteBalance = await lookupEntryQuote(quoteCurrency);
     const exchangeBalance = quoteBalance ? (parseFloat(quoteBalance.available) || 0) : null;
     if (exchangeBalance !== null && exchangeBalance < remainingBudget) {
       remainingBudget = exchangeBalance;
@@ -7190,7 +7200,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     const allocatedCapital = getAllocatedCapital();
     let remainingBudget = getEffectiveDeploymentCap(config) - allocatedCapital;
     const quoteCurrency = getQuoteCurrency(productId);
-    const quoteBalance = await lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency));
+    const quoteBalance = await lookupEntryQuote(quoteCurrency);
     if (!quoteBalance) {
       return { success: false, message: 'Could not fetch account balance — skipping ladder' };
     }
@@ -7254,7 +7264,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     const cancelTimeSpend = midCancelSpend + unbookedFills.reduce((sum, u) => sum + (Number(u.cost) || 0), 0);
     let postCancelQuote = availableQuote;
     if (cancelTimeSpend > 0) {
-      const freshBalance = await lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency));
+      const freshBalance = await lookupEntryQuote(quoteCurrency);
       postCancelQuote = freshBalance
         ? Math.min(availableQuote, parseFloat(freshBalance.available) || 0)
         : Math.max(0, availableQuote - cancelTimeSpend);

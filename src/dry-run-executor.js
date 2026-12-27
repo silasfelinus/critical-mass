@@ -18,6 +18,7 @@ const { fmtCurrency: fmtPrice, BASIS_POINTS_DIVISOR, ENTRY_NOT_ADMITTED } = requ
 const { DEFAULT_FEE_RATE_PER_SIDE } = require('../shared/fee-defaults.mjs');
 const { createContextLogger } = require('./logger');
 const { createExecutorOrderState } = require('./executor-order-state');
+const { emptyPaperLedger, recordPaperFill, restorePaperLedger, paperAccount } = require('./paper-cash-ledger');
 
 /**
  * @typedef {import('./types').RegimeStrategyConfig} RegimeStrategyConfig
@@ -108,6 +109,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
 
   /** @type {SimulatedOrder[]} */
   const filledOrders = [];
+  let paperLedger = emptyPaperLedger();
 
   /**
    * Append a filled order to the bounded history, trimming the oldest entries
@@ -115,6 +117,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
    * @param {SimulatedOrder} order - Filled order snapshot
    */
   const recordFilledOrder = (order) => {
+    paperLedger = recordPaperFill(paperLedger, order);
     filledOrders.push(order);
     while (filledOrders.length > MAX_FILLED_ORDERS) {
       filledOrders.shift();
@@ -487,6 +490,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
       simulatedBodyRealizedBtcPnL += holdbackAsset;
 
       order.pnl = pnl;
+      order.netProceeds = proceeds;
       order.holdbackAsset = holdbackAsset;
       order.avgCostBasis = avgBuyPrice;
       order.isBody = true;
@@ -542,6 +546,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
 
       // Store P&L data on the order for UI display
       order.pnl = pnl;
+      order.netProceeds = netProceeds;
       order.holdbackAsset = holdbackAsset;
       order.holdbackValue = holdbackValue;
       order.usdcProfit = usdcProfit;
@@ -914,7 +919,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
    * Get simulated P&L summary
    * @returns {Object}
    */
-  const getSimulatedPnL = () => ({
+  const getStrategyPnL = () => ({
     // The celestial-body TP flow is the PRIMARY take-profit path; its fills
     // accumulate into simulatedBodyRealizedPnL/…BtcPnL. Omitting them (the old
     // behavior) made a body-trading dry-run report realizedPnL: 0 no matter how
@@ -1002,12 +1007,41 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
    * Get dry-run state for API/UI
    * @returns {Object}
    */
-  const getDryRunState = () => ({
+  const getPaperAccounting = (position, mark) => {
+    const principal = config.depositedCapital > 0 ? config.depositedCapital : position?.depositedCapital || position?.originalCapital;
+    const account = paperAccount(paperLedger, principal, position, mark);
+    if (account.status !== 'ACCOUNTED') return account;
+    // Pending simulated bids reserve quote cash just like live resting orders.
+    const feeRate = config.feeRate ?? DEFAULT_FEE_RATE_PER_SIDE;
+    if (!Number.isFinite(feeRate) || feeRate < 0 || feeRate > 0.1) return { status: 'UNAVAILABLE', reason: 'Invalid paper fee estimate' };
+    const reservedQuote = Array.from(pendingOrders.values()).filter(o => o.side === 'buy' && o.status === 'open')
+      .reduce((sum, o) => sum + o.size * o.price * (1 + feeRate), 0);
+    if (!Number.isFinite(reservedQuote) || reservedQuote < 0) return { status: 'UNAVAILABLE', reason: 'Invalid pending paper bid' };
+    return { ...account, reservedQuote, availableQuote: Math.max(0, account.cash - reservedQuote) };
+  };
+
+  // Raw strategy counters are retained for historical diagnostics only. The
+  // position-aware API uses the independently reconstructed paper account.
+  const getSimulatedPnL = (position, mark) => {
+    const strategy = getStrategyPnL();
+    if (!position) return strategy;
+    const accounting = getPaperAccounting(position, mark);
+    return { ...strategy, paperAccounting: accounting,
+      ...(accounting.status === 'ACCOUNTED' ? {
+        realizedPnL: accounting.realizedPnL, realizedAssetPnL: accounting.reserves,
+        bodyRealizedPnL: accounting.realizedPnL, bodyRealizedAssetPnL: accounting.reserves,
+      } : {}),
+      strategyRealizedPnL: strategy.realizedPnL, strategyRealizedAssetPnL: strategy.realizedAssetPnL,
+    };
+  };
+
+  const getDryRunState = (position, mark) => ({
     isDryRun: true,
     pendingOrders: Array.from(pendingOrders.values()),
     filledOrders: [...filledOrders],
     decisionLog: decisionLog.slice(-50),
-    pnl: getSimulatedPnL(),
+    pnl: getSimulatedPnL(position, mark),
+    paperAccounting: getPaperAccounting(position, mark),
     optimalTpAnalytics: getOptimalTpAnalytics(),
   });
 
@@ -1019,6 +1053,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
     bodyTpOrders.clear();
     decisionLog.length = 0;
     filledOrders.length = 0;
+    paperLedger = emptyPaperLedger();
     cycleAnalytics.length = 0;
     currentCycleTracking = null;
     coreTp.activeTpOrderId = null;
@@ -1040,6 +1075,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
   const exportState = () => ({
     pendingOrders: Array.from(pendingOrders.values()),
     filledOrders: [...filledOrders],
+    paperLedger: { ...paperLedger },
     activeTpOrderId: coreTp.activeTpOrderId,
     lastTpPrice: coreTp.lastTpPrice,
     lastTpSize: coreTp.lastTpSize,
@@ -1063,6 +1099,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
    */
   const importState = (state) => {
     if (!state) return;
+    paperLedger = restorePaperLedger(state);
 
     // Restore pending orders
     pendingOrders.clear();
@@ -1186,6 +1223,7 @@ const createDryRunExecutor = (exchange, config, marketStateRef, callbacks = {}, 
     getDecisionLog,
     getFilledOrders,
     getSimulatedPnL,
+    getPaperAccounting,
     getBtcOnOrder,
     getOptimalTpAnalytics,
     getDryRunState,

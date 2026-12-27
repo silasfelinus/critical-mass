@@ -1,10 +1,11 @@
 /**
  * Dry-run fill handlers for the regime engine.
  *
- * Extracted verbatim from regime-engine.js (issue #1327). These are the
+ * Extracted from regime-engine.js (issue #1327). These are the
  * `onBuyFill` / `onSellFill` callbacks consumed by dry-run-executor.js; they
  * mirror the live body buy/merge and body-TP-fill/cycle-close flow against
- * simulated fills. No accounting changes — code move only.
+ * simulated fills. Use actual retained quantity and the FULL fee-inclusive
+ * closed position cost, as the live cycle-pair accounting convention does.
  *
  * `positionState`, `orderExecutor` and `priceIncrement` are reassigned inside
  * the engine closure, so they are passed as getter functions and read fresh on
@@ -101,13 +102,14 @@ const createDryRunFillHandlers = ({
       const body = bodies[bodyIdx];
       const tierCfg = celestialHierarchy.getTierConfig(body.tier);
       const holdbackAsset = roundAsset(body.assetQty - assetQty);
+      pnl = proceeds - body.costBasis;
 
       const cs = positionState.celestialState || celestialHierarchy.createInitialCelestialState();
       cs.bodiesCompleted += 1;
       positionState.celestialState = cs;
 
       const prevMaxUsdc = config.maxUsdcDeployed;
-      config.maxUsdcDeployed = roundUSDC(config.maxUsdcDeployed + pnl);
+      config.maxUsdcDeployed = Math.max(0, roundUSDC(config.maxUsdcDeployed + pnl));
       updateRegimeConfig(exchange, pair, { maxUsdcDeployed: config.maxUsdcDeployed });
 
       positionState.celestialBodies.splice(bodyIdx, 1);
@@ -154,11 +156,12 @@ const createDryRunFillHandlers = ({
     } else {
       // Fallback: untracked sell (legacy core TP or unknown)
       const holdbackAsset = roundAsset(positionState.totalAsset - assetQty);
+      pnl = proceeds - positionState.totalCostBasis;
       positionState.assetOnOrder = 0;
       positionState.cyclesCompleted += 1;
 
       const prevMaxUsdc = config.maxUsdcDeployed;
-      config.maxUsdcDeployed = roundUSDC(config.maxUsdcDeployed + pnl);
+      config.maxUsdcDeployed = Math.max(0, roundUSDC(config.maxUsdcDeployed + pnl));
       updateRegimeConfig(exchange, pair, { maxUsdcDeployed: config.maxUsdcDeployed });
 
       logger.info(`💰 [${exchange}] [DRY-RUN] Capital growth: $${prevMaxUsdc.toFixed(2)} → $${config.maxUsdcDeployed.toFixed(2)} (+$${pnl.toFixed(2)})`);

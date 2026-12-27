@@ -97,6 +97,9 @@ describe('durable engine episodes (#1297)', () => {
     await evaluate(eng);
     assert.equal(events('cap_reached').length, 1);
     eng._getPositionState().cycleBuys = 0;
+    // With funded paper cash, a clearing entry would otherwise leave an open
+    // simulated bid that masks the next cap episode. Keep this test about episodes.
+    eng._test.getOrderExecutor().getPaperAccounting = () => ({ status: 'ACCOUNTED', cash: 0, availableQuote: 0, realizedPnL: 0, reserves: 0, activeCost: 0 });
     await evaluate(eng);
     await eng.stop();
     eng = makeEngine(pair);

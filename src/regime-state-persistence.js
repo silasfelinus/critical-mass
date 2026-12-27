@@ -160,13 +160,17 @@ const createEngineStatePersistence = ({
       // Simulated orders never enter the live fill ledger. Reading it here
       // (even an empty one) overwrites paper profits, reserves and cost basis,
       // making the full value of open paper positions appear to be profit.
-      const simulated = getOrderExecutor().getSimulatedPnL();
-      positionState.realizedPnL = simulated.realizedPnL;
-      positionState.realizedAssetPnL = simulated.realizedAssetPnL;
-      positionState.heldAssetCostBasis = positionState.totalCostBasis || 0;
+      const account = getOrderExecutor().getPaperAccounting(positionState);
+      // An incomplete history or a mid-fill position is not evidence of profit.
+      // Preserve the last valid projection; the status reports UNAVAILABLE and
+      // the entry budget fails closed until the account can be reconstructed.
+      if (account.status !== 'ACCOUNTED') return;
+      positionState.realizedPnL = account.realizedPnL;
+      positionState.realizedAssetPnL = account.reserves;
+      positionState.heldAssetCostBasis = account.activeCost;
       if (positionState.celestialState) {
-        positionState.celestialState.bodiesRealizedPnL = simulated.bodyRealizedPnL;
-        positionState.celestialState.bodiesRealizedAssetPnL = simulated.bodyRealizedAssetPnL;
+        positionState.celestialState.bodiesRealizedPnL = account.realizedPnL;
+        positionState.celestialState.bodiesRealizedAssetPnL = account.reserves;
       }
       return;
     }

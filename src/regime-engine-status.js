@@ -80,7 +80,7 @@ const buildRegimeEngineStatus = ({
   const executorOrders = orderExecutor.capabilities?.liveReconciliation
     ? orderExecutor.getPendingOrdersList()
     : [];
-  const dryRunState = isDryRun ? orderExecutor.getDryRunState() : null;
+  const dryRunState = isDryRun ? orderExecutor.getDryRunState(positionState, marketState.lastPrice) : null;
   const pendingEntry = isDryRun
     ? dryRunState.pendingOrders.find(order => order.type === 'entry')
     : executorOrders.find(order => order.type === 'entry');
