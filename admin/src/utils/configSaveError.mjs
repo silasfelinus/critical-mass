@@ -80,6 +80,7 @@ export const CONFIG_FIELD_LABELS = {
   maxUsdcDeployed: 'Max Deployed',
   maxDeploymentPercent: 'Animal Deployment Limit %',
   fixedDeploymentLimit: 'Fixed deployment limit',
+  livePilotPortfolioId: 'Live pilot portfolio UUID',
   maxAssetExposure: 'Max Asset Exposure',
   totalAllocation: 'Allocation',
   minOrderSize: 'Min Order',
