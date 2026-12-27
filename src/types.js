@@ -645,6 +645,7 @@
  * @property {number} maxUsdcDeployed - Maximum USDC cap for trading, grows with profits (default: 10000)
  * @property {number} maxDeploymentPercent - Additional cap on new USDC buys, as percent of maxUsdcDeployed (0–100, default: 100)
  * @property {number} [fixedDeploymentLimit] - Independent quote ceiling on new buys; 0 disables it
+ * @property {string} [livePilotPortfolioId] - Dedicated Coinbase portfolio UUID for a live pilot
  * @property {number} maxDrawdownPercent - Pause threshold (default: 20)
  * @property {number} drawdownResetHours - Hours after which to auto-reset peak during drawdown pause (default: 72, 0 to disable)
  *

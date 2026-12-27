@@ -65,6 +65,7 @@ const REGIME_FIELD_RULES = {
   maxUsdcDeployed: { type: 'number' },
   maxDeploymentPercent: { type: 'number' },
   fixedDeploymentLimit: { type: 'number' },
+  livePilotPortfolioId: { type: 'string' },
   maxDrawdownPercent: { type: 'number' },
   drawdownResetHours: { type: 'number' },
   entryOffsetBps: { type: 'number' },
@@ -336,6 +337,10 @@ const validateRegimeConfig = (config) => {
   }
   if (config.fixedDeploymentLimit !== undefined && (!Number.isFinite(config.fixedDeploymentLimit) || config.fixedDeploymentLimit < 0)) {
     errors.push('fixedDeploymentLimit must be a finite number >= 0');
+  }
+  if (config.livePilotPortfolioId !== undefined && config.livePilotPortfolioId !== '' &&
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(config.livePilotPortfolioId)) {
+    errors.push('livePilotPortfolioId must be a dedicated Coinbase portfolio UUID or empty');
   }
   if (config.maxDeploymentPercent !== undefined && (!Number.isInteger(config.maxDeploymentPercent) || config.maxDeploymentPercent < 0 || config.maxDeploymentPercent > 100)) {
     errors.push('maxDeploymentPercent must be an integer from 0 to 100');

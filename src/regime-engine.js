@@ -48,8 +48,12 @@ const { createMacroRegime } = require('./macro-regime');
 const { calculateApyMetrics: _calculateApyMetrics, initializeApyTracking: _initializeApyTracking } = require('./apy-calculator');
 const { tradeEvents } = require('./trade-events');
 const dryRunState = require('./dry-run-state');
+const { verifyCoinbaseLivePilot } = require('./coinbase-live-pilot');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   saveFundRegimeState,
+  loadFundRegimeState,
   LIFECYCLE,
   createInitialRegimePositionState,
   closeDrainedEmptyPosition,
@@ -1116,8 +1120,32 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
    * Start the regime engine
    * @returns {Promise<{success: boolean, error?: string}>}
    */
+  let verifiedPilot = null;
   const startImpl = async () => {
     logger.info(`🚀 [${exchange}] ${modeLabel}Starting regime engine for ${productId}`);
+
+    // A fresh fixed-cap Coinbase paper pilot cannot reach recovery or submit
+    // an order against the primary wallet. Established pilots recheck the key
+    // binding on every start. Other existing live funds retain their behavior.
+    if (!isDryRun && exchange === 'coinbase') {
+      const paperPath = dryRunState.getStateFile(exchange, pair);
+      const markerPath = path.join(path.dirname(paperPath), 'coinbase-live-pilot.json');
+      if (config.livePilotPortfolioId || fs.existsSync(markerPath) ||
+          (config.fixedDeploymentLimit > 0 && fs.existsSync(paperPath))) {
+        let hasLiveActivity = fillLedger.getAllFills().length > 0;
+        try {
+          if (fs.existsSync(path.join(path.dirname(paperPath), 'regime-state.json'))) {
+            const live = loadFundRegimeState(exchange, pair)?.position;
+            hasLiveActivity ||= !!(live?.totalAsset || live?.activeTpOrderId || live?.pendingEntryOrders?.length ||
+              live?.pendingLadderOrders?.length || live?.celestialBodies?.length);
+          }
+        } catch { return { success: false, error: 'Live pilot blocked: existing live state is unreadable' }; }
+        const gate = await verifyCoinbaseLivePilot({ adapter, config, productId, markerPath,
+          hasPaperState: fs.existsSync(paperPath), hasLiveActivity });
+        if (!gate.success) return gate;
+        verifiedPilot = gate.pilot ? gate.marker : null;
+      }
+    }
 
     // Fetch product details for price tick size (affects TP price rounding)
     productDetails = await adapter.getProductDetails(productId).catch((err) => {
@@ -6417,6 +6445,22 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
    * @param {Object} updates - Config updates
    */
   const updateConfig = (updates) => {
+    if (verifiedPilot) {
+      // Persisted config will be reverified on restart. In a running pilot,
+      // prevent hot updates from changing its portfolio/principal or raising
+      // (including disabling) the verified ceiling.
+      updates = { ...updates };
+      for (const [key, value] of [['livePilotPortfolioId', verifiedPilot.portfolioId], ['depositedCapital', verifiedPilot.principal]]) {
+        if (updates[key] !== undefined && updates[key] !== value) {
+          delete updates[key];
+          logger.warn(`Live pilot ignored change to ${key}; stop and reverify the pilot first`);
+        }
+      }
+      if (updates.fixedDeploymentLimit !== undefined && (!(updates.fixedDeploymentLimit > 0) || updates.fixedDeploymentLimit > verifiedPilot.ceiling)) {
+        delete updates.fixedDeploymentLimit;
+        logger.warn('Live pilot ignored change outside the verified deployment ceiling');
+      }
+    }
     // Direct depositedCapital edit - sync to position state
     if (updates.depositedCapital !== undefined && updates.depositedCapital !== config.depositedCapital) {
       positionState.depositedCapital = updates.depositedCapital > 0 ? roundUSDC(updates.depositedCapital) : 0;
@@ -6426,7 +6470,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     }
     // Track manual capital additions (user deposits, not profits)
     // Skip auto-adjust when depositedCapital was explicitly provided (already handled above)
-    if (updates.maxUsdcDeployed !== undefined && updates.maxUsdcDeployed !== config.maxUsdcDeployed && updates.depositedCapital === undefined) {
+    if (!verifiedPilot && updates.maxUsdcDeployed !== undefined && updates.maxUsdcDeployed !== config.maxUsdcDeployed && updates.depositedCapital === undefined) {
       const capitalChange = updates.maxUsdcDeployed - config.maxUsdcDeployed;
       if (capitalChange > 0) {
         // User added capital - update depositedCapital

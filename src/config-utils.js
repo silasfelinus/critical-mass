@@ -206,6 +206,7 @@ const REGIME_DEFAULTS = {
   maxUsdcDeployed: DEFAULT_MAX_USDC_DEPLOYED,
   maxDeploymentPercent: 100, // Additional cap on new buys; 100 preserves existing fund behavior
   fixedDeploymentLimit: 0, // Independent ceiling on new buys; 0 = disabled, never raised by compounding
+  livePilotPortfolioId: '', // Coinbase pilot: explicit dedicated portfolio UUID (not a credential)
   maxDrawdownPercent: 20,
   drawdownResetHours: 72, // Auto-reset peak after 72 hours (3 days) of drawdown pause
 
