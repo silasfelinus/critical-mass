@@ -509,7 +509,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
   // In paper mode no real wallet funds may subsidize the simulated account.
   // Keep both quote balance and fund deployment checks; live keeps the
   // existing exchange lookup and fail-closed behavior unchanged.
-  const lookupEntryQuote = (quoteCurrency) => {
+  let lookupEntryQuote = (quoteCurrency) => {
     if (!isDryRun) return lookupOrNull('getAccountBalance', quoteCurrency, adapter.getAccountBalance(quoteCurrency));
     const account = orderExecutor.getPaperAccounting(positionState);
     return Promise.resolve(account.status === 'ACCOUNTED' ? { available: String(account.availableQuote) } : null);
@@ -7684,6 +7684,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
       setRunning: (v) => { isRunning = v; },
       setProductDetails: (v) => { productDetails = v; },
       setAdapter: (v) => { adapter = v; },
+      setEntryQuoteLookup: (v) => { lookupEntryQuote = v; },
       setOrderExecutor: (v) => { orderExecutor = v; },
       handleTicker: (data) => handleTicker(data),
       evaluateEntryTrigger: () => evaluateEntryTrigger(),

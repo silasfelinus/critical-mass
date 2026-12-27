@@ -44,12 +44,12 @@ describe('bounded IPC admission', () => {
     let active = 0;
     let peak = 0;
     let calls = 0;
-    fund._test.setAdapter({ getAccountBalance: async () => {
+    fund._test.setEntryQuoteLookup(async () => {
       calls++;
       peak = Math.max(peak, ++active);
       try { await hold.promise; return { available: '1000' }; }
       finally { active--; }
-    } });
+    });
     cleanups.push(() => { fund._test.setRunning(false); fund._test.clearTimers(); });
     cleanups.push(() => hold.resolve());
     const { client, url } = await engine((server) => {
@@ -187,3 +187,4 @@ describe('bounded IPC admission', () => {
     for (const channel of ['new:channel', 'config_update', C.REGIME_PREVIEW_LADDER, C.REGIME_START, C.REGIME_FILLS]) assert.equal(ipcRequestLane(channel), 'ordinary');
   });
 });
+
