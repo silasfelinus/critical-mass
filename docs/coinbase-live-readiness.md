@@ -114,3 +114,16 @@ verify the fixed deployment limit against the authorized pilot allocation.
 The account-wide USD/DOGE balances alone cannot establish this isolation.
 Never import or relabel simulated inventory into a live ledger. No successful
 paper audit authorizes an exchange order, deposit, or live start.
+
+For a fresh fixed-cap Coinbase paper fund, the live engine now requires the
+explicit dedicated portfolio UUID in the fund's `regime.livePilotPortfolioId`
+field before starting. The key must report the matching portfolio UUID, view
+and trade permissions, and no transfer permission. On a new pilot, the
+engine checks for the exact allocated quote cash, zero base assets and no
+open product orders; incomplete reads fail closed. A local verification
+record binds the live pilot to the original portfolio, principal and ceiling
+and is rechecked on restart. Never manually delete or alter that record to
+bypass the gate. Existing live activity must not be reassigned to a new
+portfolio without a separate migration. The UUID is not the API key; keep
+the dedicated portfolio's key in the existing secret storage. See Coinbase's
+[portfolio key guide](https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/guides/portfolios).

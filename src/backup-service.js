@@ -101,7 +101,9 @@ const FUND_STATE_SNAPSHOT_FILENAMES = [
 // are therefore copied and validated with the snapshot but kept out of
 // FUND_STATE_SNAPSHOT_FILENAMES, which drives absence operations and discovery
 // of restored funds in full archives.
-const FUND_STATE_CAPTURED_FILENAMES = [...FUND_STATE_SNAPSHOT_FILENAMES, PLACEMENT_INTENTS_FILENAME];
+// The live pilot binding is also safety metadata: never erase it merely
+// because an older fund-state snapshot predates that verification.
+const FUND_STATE_CAPTURED_FILENAMES = [...FUND_STATE_SNAPSHOT_FILENAMES, PLACEMENT_INTENTS_FILENAME, 'coinbase-live-pilot.json'];
 
 // Bounds each zip/unzip child. The archive-creation path uses async spawn, so a
 // slow archive no longer blocks the gateway event loop or its shutdown drain;
