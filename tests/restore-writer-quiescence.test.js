@@ -589,7 +589,7 @@ describe('regime engine stop tears down timers even when the state save throws',
     engine._test.setOrderExecutor({
       clearTimers: () => { clearedTimers++; },
       exportState: () => ({}),
-      getSimulatedPnL: () => ({ realizedPnL: 0, realizedAssetPnL: 0, bodyRealizedPnL: 0, bodyRealizedAssetPnL: 0 }),
+      getPaperAccounting: () => ({ status: 'ACCOUNTED', realizedPnL: 0, reserves: 0, activeCost: 0 }),
     });
     engine._test.setRunning(true);
 

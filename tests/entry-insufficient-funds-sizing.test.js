@@ -51,10 +51,14 @@ const makeEngine = async ({ balance = 1_000_000, place, config: overrides = {}, 
     getCandles: async () => { throw new Error('offline (test)'); },
     getOrder: async () => ({ filledSize: 0, status: 'OPEN' }),
     getOrderFills: async () => [],
-    getAccountBalance: async () => ({ available: balance }),
+    getAccountBalance: async () => ({ available: 1_000_000_000 }),
   });
   assert.equal((await eng.start()).success, true);
   const executor = eng._test.getOrderExecutor();
+  // The sizing harness injects quote funds. Paper entry preflight must not
+  // depend on the real adapter balance (even when it is more generous).
+  executor.getPaperAccounting = () => ({ status: 'ACCOUNTED', cash: balance, availableQuote: balance,
+    realizedPnL: 0, reserves: 0, activeCost: 0 });
   executor.placeEntryBid = async (...args) => {
     calls.push(args);
     return place ? place(...args) : { success: false, errorMessage: 'other' };
@@ -166,7 +170,7 @@ describe('executeEntry sizing (#1233)', () => {
     assert.equal(calls[0][0], 14.86, 'reserve Coinbase entry fees inside the $15 cap');
   });
 
-  it('reserves estimated entry fees inside available wallet cash', async () => {
+  it('reserves estimated entry fees inside available paper cash, ignoring the real wallet', async () => {
     const { eng, calls } = await makeEngine({ balance: 20, config: { feeRate: 0.009 } });
     await eng._test.evaluateEntryTrigger();
     assert.equal(calls.length, 1);

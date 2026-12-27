@@ -56,13 +56,18 @@ now derive those fields from the simulated executor and position. The APY
 headroom reflects configured percentage and fixed deployment limits; it is
 not the Coinbase account balance or a guarantee of quote cash availability.
 
-The strategy's cycle P&L model and retained-asset counters are not an
-independent reconstruction of cash and inventory. In particular, prorating
-the cost of a sell while treating retained asset as zero-cost can overstate
-aggregate mark-to-market gain. The dry-run executor also reconstructs a
-holdback from price and a ratio, rather than always measuring the actual net
-quantity retained. Do not call historical paper profit investment return
-until these quantities and cash flows reconcile.
+Paper status now projects cash and inventory from fee-inclusive buy debits,
+explicit sell credits, and filled quantities. Cash-realized profit subtracts
+all acquisition cost of the closed body, while actual retained quantity is
+net filled inventory minus active inventory. The historical strategy counters
+remain diagnostic only; they are not cash. Restoring an old complete snapshot
+reconstructs these values without modifying the original fill records or
+re-pricing historical fees. The lifetime cash ledger survives bounded-history
+rollover and restart. A legacy truncated or inconsistent snapshot is marked
+UNAVAILABLE and cannot fund new simulated entries. Paper entries reserve
+commission and pending bids against simulated cash, never the real wallet.
+Paper principal changes are not modeled as transfers; archive the old run and
+start a fresh cash-only run with the new principal instead.
 
 Using a **copy** of the fund's per-fund `dry-run-state.json` from a consistent
 backup, run the read-only reconciliation (substitute the original deposited
@@ -81,7 +86,9 @@ from the first filled entry and reports static inventory price shocks. These
 are estimates from simulation records, not actual exchange fills, and not a
 replay of the strategy under falling prices. A truncated history, duplicate
 or invalid fills, negative cash/inventory, or a discrepancy is a launch
-blocker. Exit 0 only means this limited reconciliation passed; it does not
+blocker. For an upgraded snapshot, the independent replay also compares the persisted
+cash ledger and canonical position projection; it still requires the full
+retained fill history for independent verification. Exit 0 only means this limited reconciliation passed; it does not
 approve live activation. The script never edits state, connects to an exchange,
 or places an order.
 
@@ -95,3 +102,15 @@ against the bot's own key, the independent deployment ceiling, and the exact
 USD balance (not total portfolio value, existing DOGE or USDC). Preserve the
 paper snapshot and the existing live state; never convert simulated holdings
 or introduce new orders as part of this audit.
+
+### Live pilot isolation (required operator gate)
+
+Do not toggle an existing paper fund live against a portfolio holding assets
+from other activities. Confirm the trading key is scoped to a dedicated
+Coinbase portfolio; its permissions must be view/trade only, no transfer.
+Check the intended portfolio ID from the bot's key, independently verify USD
+availability and zero pre-existing DOGE and orders for a fresh pilot, and
+verify the fixed deployment limit against the authorized pilot allocation.
+The account-wide USD/DOGE balances alone cannot establish this isolation.
+Never import or relabel simulated inventory into a live ledger. No successful
+paper audit authorizes an exchange order, deposit, or live start.

@@ -87,6 +87,11 @@ const makeEngine = () => {
   pos.avgCostBasis = 100;
   pos.realizedPnL = 0;
   pos.realizedAssetPnL = 0;
+  // Seed matching fee-inclusive simulated cash debit and inventory; a synthetic
+  // body alone is no longer evidence of owned paper asset or fundable cash.
+  realExec.importState({ filledOrders: [{ orderId: 'buy-seed', type: 'entry', side: 'buy',
+    size: 5, fillPrice: 100, costBasis: 500, status: 'filled', filledAt: 1 }],
+    simulatedTotalBought: 5, simulatedTotalSold: 0 });
 
   return { eng, counts, config };
 };
@@ -256,3 +261,4 @@ describe('drawdown guard wired into the engine (issue #693)', () => {
     assert.equal(eng.getState().risk.isDrawdownPaused, false);
   });
 });
+

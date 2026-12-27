@@ -55,6 +55,9 @@ const makeEngine = async (pair, entryMode) => {
   engines.push(eng);
   const adapter = makeAdapter();
   eng._test.setAdapter(adapter);
+  // Defer the quote lookup at the same admission boundary without requiring
+  // paper mode to read the actual exchange wallet.
+  eng._test.setEntryQuoteLookup(adapter.getAccountBalance);
   assert.equal((await eng.start()).success, true);
 
   const config = eng._getConfig();
@@ -178,3 +181,4 @@ describe('manual ladder rebuild respects fund lifecycle (issue #1009)', () => {
     assert.equal(submitted(eng), 0);
   });
 });
+
