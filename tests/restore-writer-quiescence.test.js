@@ -586,7 +586,11 @@ describe('regime engine stop tears down timers even when the state save throws',
 
     const engine = createRegimeEngine('coinbase', TEST_PAIR, { dryRun: true, productId: TEST_PAIR }, {});
     let clearedTimers = 0;
-    engine._test.setOrderExecutor({ clearTimers: () => { clearedTimers++; }, exportState: () => ({}) });
+    engine._test.setOrderExecutor({
+      clearTimers: () => { clearedTimers++; },
+      exportState: () => ({}),
+      getSimulatedPnL: () => ({ realizedPnL: 0, realizedAssetPnL: 0, bodyRealizedPnL: 0, bodyRealizedAssetPnL: 0 }),
+    });
     engine._test.setRunning(true);
 
     mock.method(dryRunState, 'forceSave', () => { throw new Error('EROFS: read-only file system'); });
