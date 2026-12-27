@@ -339,6 +339,18 @@ describe('calculateApyMetrics', () => {
     assert.equal(result.deployedCapital, 3000);
   });
 
+  it('reports deployable headroom under the independent pilot ceiling, not account cash', () => {
+    const pos = basePositionState();
+    pos.totalCostBasis = 80;
+    const config = { maxUsdcDeployed: 108, depositedCapital: 100, fixedDeploymentLimit: 100 };
+    const result = calculateApyMetrics(pos, config, baseMarketState());
+    assert.equal(result.maxUsdcDeployed, 108);
+    assert.equal(result.effectiveDeploymentCap, 100);
+    assert.equal(result.availableCapital, 20);
+    assert.equal(calculateApyMetrics(pos, { ...config, maxDeploymentPercent: 50 }, baseMarketState()).availableCapital, 0);
+    assert.equal(calculateApyMetrics(pos, { ...config, maxUsdcDeployed: 0 }, baseMarketState()).availableCapital, 0);
+  });
+
   it('defaults maxUsdcDeployed to 10000 when not in config', () => {
     const pos = basePositionState();
     pos.engineStartTime = Date.now() - MS_PER_DAY;

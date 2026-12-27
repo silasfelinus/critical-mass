@@ -50,6 +50,24 @@ describe('createEngineStatePersistence (issue #1604)', () => {
     assert.equal(positionState.celestialState.bodiesRealizedAssetPnL, 0.25);
   });
 
+  it('snapshots paper accounting from the simulated executor instead of live fills', () => {
+    const simulated = { realizedPnL: 7, realizedAssetPnL: 2, bodyRealizedPnL: 5, bodyRealizedAssetPnL: 1 };
+    const { api, positionState } = make({
+      isDryRun: true,
+      fillLedger: { getDerivedRealizedPnL: () => assert.fail('live ledger read') },
+      getOrderExecutor: () => ({ getSimulatedPnL: () => simulated, exportState: () => ({}) }),
+      tpOptimizer: { exportState: () => ({}) },
+      sizeOptimizer: { exportState: () => ({}) },
+    });
+    positionState.totalCostBasis = 80;
+    const snapshot = api.snapshotDryRunState();
+    assert.equal(snapshot.position.realizedPnL, 7);
+    assert.equal(snapshot.position.realizedAssetPnL, 2);
+    assert.equal(snapshot.position.heldAssetCostBasis, 80);
+    assert.equal(snapshot.position.celestialState.bodiesRealizedPnL, 5);
+    assert.equal(snapshot.position.celestialState.bodiesRealizedAssetPnL, 1);
+  });
+
   it('describeReloadBlocker reports the first blocker in priority order, else null', () => {
     const tpPlacementInFlight = new Set();
     let extending = false;
