@@ -10,6 +10,7 @@ COPY admin/package.json admin/package-lock.json ./admin/
 RUN cd admin && npm ci
 
 COPY admin/ ./admin/
+COPY package.json ./
 COPY shared/ ./shared/
 COPY docs/doge-pilot-fund.example.json ./docs/doge-pilot-fund.example.json
 RUN cd admin && npm run build
