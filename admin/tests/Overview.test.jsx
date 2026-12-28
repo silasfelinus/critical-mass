@@ -23,7 +23,7 @@ vi.mock('../src/components/icons', () => ({ ExternalLink: () => null }))
 
 const exchangeList = [
   { name: 'coinbase', pair: 'BTC-USDC' },
-  { name: 'gemini', pair: 'ETH-USDC' },
+  { name: 'coinbase', pair: 'ETH-USDC' },
 ]
 
 function status(totalCostBasis, realizedPnL) {
@@ -56,7 +56,7 @@ describe('Overview read failures', () => {
       if (url === '/api/exchanges') {
         return { ok: true, json: async () => ({ exchanges: [{ name: 'coinbase', pair: 'BTC-USDC' }] }) }
       }
-      if (url.includes('/coinbase/')) {
+      if (url.includes('pair=BTC-USDC')) {
         return {
           ok: true,
           json: async () => ({
@@ -91,23 +91,23 @@ describe('Overview read failures', () => {
     render(<Overview />)
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText(/Unable to load exchanges/)).toBeTruthy()
-    expect(screen.queryByText(/No exchanges configured/)).toBeNull()
+    expect(screen.queryByText(/No Coinbase funds are configured/)).toBeNull()
 
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-    expect(screen.getByText(/No exchanges configured/)).toBeTruthy()
+    expect(screen.getByText(/No Coinbase funds are configured/)).toBeTruthy()
   })
 
   it('marks a failed fund unavailable, excludes it from totals, and retries the status read', async () => {
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: exchangeList }) }
-      if (url.includes('/coinbase/')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
-      if (url.includes('/gemini/')) return fetch.geminiFails
+      if (url.includes('pair=BTC-USDC')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
+      if (url.includes('pair=ETH-USDC')) return fetch.secondFundFails
         ? { ok: false, status: 504, json: async () => ({}) }
         : { ok: true, json: async () => ({ status: status(900, 90) }) }
       return { ok: true, json: async () => ({}) }
     })
-    fetch.geminiFails = true
+    fetch.secondFundFails = true
 
     render(<Overview />)
     expect(await screen.findByText('Status unavailable')).toBeTruthy()
@@ -119,7 +119,7 @@ describe('Overview read failures', () => {
     expect(within(capital).getByText('$100.00')).toBeTruthy()
     expect(within(capital).queryByText('$1,000.00')).toBeNull()
 
-    fetch.geminiFails = false
+    fetch.secondFundFails = false
     fireEvent.click(within(unavailableCard).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByText('Status unavailable')).toBeNull())
     expect(screen.queryByText(/fund unavailable/)).toBeNull()
@@ -132,7 +132,7 @@ describe('Overview HTTP and realtime status snapshot arbitration (#1817)', () =>
     let resolveCoinbaseHttp
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: [{ name: 'coinbase', pair: 'BTC-USDC' }] }) }
-      if (url.includes('/coinbase/')) {
+      if (url.includes('pair=BTC-USDC')) {
         return new Promise((resolve) => {
           resolveCoinbaseHttp = () => resolve({
             ok: true,
@@ -193,7 +193,7 @@ describe('Overview HTTP and realtime status snapshot arbitration (#1817)', () =>
 
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: [{ name: 'coinbase', pair: 'BTC-USDC' }] }) }
-      if (url.includes('/coinbase/')) {
+      if (url.includes('pair=BTC-USDC')) {
         return {
           ok: true,
           json: async () => ({
@@ -218,7 +218,7 @@ describe('Overview HTTP and realtime status snapshot arbitration (#1817)', () =>
   it('replaces running-only fields when transitioning to stopped', async () => {
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: [{ name: 'coinbase', pair: 'BTC-USDC' }] }) }
-      if (url.includes('/coinbase/')) {
+      if (url.includes('pair=BTC-USDC')) {
         return {
           ok: true,
           json: async () => ({
@@ -268,29 +268,29 @@ describe('Overview HTTP and realtime status snapshot arbitration (#1817)', () =>
         if (exchangeCallCount === 1) {
           return { ok: true, json: async () => ({ exchanges: exchangeList }) }
         }
-        // Second load has gemini removed
+        // Second load has secondFund removed
         return { ok: true, json: async () => ({ exchanges: [{ name: 'coinbase', pair: 'BTC-USDC' }] }) }
       }
-      if (url.includes('/coinbase/')) {
+      if (url.includes('pair=BTC-USDC')) {
         return { ok: true, json: async () => ({ status: status(100, 7) }) }
       }
-      if (url.includes('/gemini/')) {
+      if (url.includes('pair=ETH-USDC')) {
         return { ok: false, status: 504, json: async () => ({}) }
       }
       return { ok: true, json: async () => ({}) }
     })
 
     render(<Overview />)
-    expect(await screen.findByText(/coinbase/i)).toBeTruthy()
+    expect(await screen.findByText('BTC-USDC')).toBeTruthy()
     const unavailableCard = await screen.findByText('Status unavailable')
     const retryBtn = within(unavailableCard.closest('.bg-gray-800')).getByRole('button', { name: 'Retry' })
 
     // User clicks Retry. Load 2 runs. In load 2, /api/exchanges returns ONLY coinbase.
     fireEvent.click(retryBtn)
 
-    // Gemini card is removed and not resurrected
-    await waitFor(() => expect(screen.queryByText(/gemini/i)).toBeNull())
-    expect(screen.getByText(/coinbase/i)).toBeTruthy()
+    // Second fund card is removed and not resurrected
+    await waitFor(() => expect(screen.queryByText('ETH-USDC')).toBeNull())
+    expect(screen.getByText('BTC-USDC')).toBeTruthy()
   })
 
   it('fences overlapping loads and ignores disposed requests so an older request cannot commit', async () => {
@@ -307,7 +307,7 @@ describe('Overview HTTP and realtime status snapshot arbitration (#1817)', () =>
         }
         return { ok: true, json: async () => ({ exchanges: [{ name: 'coinbase', pair: 'BTC-USDC' }] }) }
       }
-      if (url.includes('/coinbase/')) {
+      if (url.includes('pair=BTC-USDC')) {
         return {
           ok: true,
           json: async () => ({
@@ -340,8 +340,8 @@ describe('Overview status freshness and silent engine expiration', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: exchangeList }) }
-      if (url.includes('/coinbase/')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
-      if (url.includes('/gemini/')) return { ok: true, json: async () => ({ status: status(900, 90) }) }
+      if (url.includes('pair=BTC-USDC')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
+      if (url.includes('pair=ETH-USDC')) return { ok: true, json: async () => ({ status: status(900, 90) }) }
       return { ok: true, json: async () => ({}) }
     })
 
@@ -350,28 +350,28 @@ describe('Overview status freshness and silent engine expiration', () => {
     const runningBadges = screen.getAllByText('Running')
     expect(runningBadges.length).toBe(2)
 
-    const geminiProbeCalls = () => fetch.mock.calls.filter(([url]) => url.includes('/gemini/regime/status')).length
-    const initialGeminiCalls = geminiProbeCalls()
+    const secondFundProbeCalls = () => fetch.mock.calls.filter(([url]) => url.includes('pair=ETH-USDC')).length
+    const initialSecondFundCalls = secondFundProbeCalls()
 
     // Advance to just before STATUS_STALE_MS
     await act(async () => { vi.advanceTimersByTime(STATUS_STALE_MS - 1000) })
     expect(screen.getAllByText('Running').length).toBe(2)
-    expect(geminiProbeCalls()).toBe(initialGeminiCalls)
+    expect(secondFundProbeCalls()).toBe(initialSecondFundCalls)
 
     // Advance past STATUS_STALE_MS
     await act(async () => { vi.advanceTimersByTime(1000) })
-    expect(geminiProbeCalls()).toBeGreaterThan(initialGeminiCalls)
+    expect(secondFundProbeCalls()).toBeGreaterThan(initialSecondFundCalls)
   })
 
   it('handles offline success: removes running indication and shows Stopped without error', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    let geminiCalls = 0
+    let secondFundCalls = 0
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: exchangeList }) }
-      if (url.includes('/coinbase/')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
-      if (url.includes('/gemini/')) {
-        geminiCalls++
-        if (geminiCalls > 1) {
+      if (url.includes('pair=BTC-USDC')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
+      if (url.includes('pair=ETH-USDC')) {
+        secondFundCalls++
+        if (secondFundCalls > 1) {
           // Probe returns stopped status
           return {
             ok: true,
@@ -403,20 +403,20 @@ describe('Overview status freshness and silent engine expiration', () => {
 
   it('handles probe failure: retains last financial values with stale label, excludes from totals, and retries inline', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    let geminiCalls = 0
+    let secondFundCalls = 0
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: exchangeList }) }
-      if (url.includes('/coinbase/')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
-      if (url.includes('/gemini/')) {
-        geminiCalls++
-        if (geminiCalls > 1 && fetch.geminiFails) {
+      if (url.includes('pair=BTC-USDC')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
+      if (url.includes('pair=ETH-USDC')) {
+        secondFundCalls++
+        if (secondFundCalls > 1 && fetch.secondFundFails) {
           return { ok: false, status: 504, json: async () => ({ error: 'Gateway timeout' }) }
         }
         return { ok: true, json: async () => ({ status: status(900, 90) }) }
       }
       return { ok: true, json: async () => ({}) }
     })
-    fetch.geminiFails = true
+    fetch.secondFundFails = true
 
     render(<Overview />)
     await screen.findByText('$1,000.00')
@@ -427,7 +427,7 @@ describe('Overview status freshness and silent engine expiration', () => {
     expect(await screen.findByText('Status stale')).toBeTruthy()
     expect(screen.getByText('Status probe failed')).toBeTruthy()
 
-    // Gemini last financial data is retained
+    // Second fund last financial data is retained
     expect(screen.getByText('$900.00 cost')).toBeTruthy()
 
     // Excluded from totals
@@ -437,9 +437,9 @@ describe('Overview status freshness and silent engine expiration', () => {
     expect(within(capital).queryByText('$1,000.00')).toBeNull()
 
     // Retry inline
-    fetch.geminiFails = false
-    const geminiCard = screen.getByText('Status probe failed').closest('.bg-gray-800')
-    fireEvent.click(within(geminiCard).getByRole('button', { name: 'Retry' }))
+    fetch.secondFundFails = false
+    const secondFundCard = screen.getByText('Status probe failed').closest('.bg-gray-800')
+    fireEvent.click(within(secondFundCard).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.queryByText('Status stale')).toBeNull())
     expect(screen.queryByText('Status probe failed')).toBeNull()
     expect(within(capital).getByText('$1,000.00')).toBeTruthy()
@@ -447,12 +447,12 @@ describe('Overview status freshness and silent engine expiration', () => {
 
   it('two funds age independently; one active fund does not refresh another silent fund', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    let geminiProbeCalled = false
+    let secondFundProbeCalled = false
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: exchangeList }) }
-      if (url.includes('/coinbase/')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
-      if (url.includes('/gemini/')) {
-        if (geminiProbeCalled) {
+      if (url.includes('pair=BTC-USDC')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
+      if (url.includes('pair=ETH-USDC')) {
+        if (secondFundProbeCalled) {
           return { ok: false, status: 503, json: async () => ({}) }
         }
         return { ok: true, json: async () => ({ status: status(900, 90) }) }
@@ -469,11 +469,11 @@ describe('Overview status freshness and silent engine expiration', () => {
     fixture.statuses = { 'coinbase::BTC-USDC': status(105, 8) }
     rerender(<Overview />)
 
-    // At 30s, gemini has had 30s of silence, while coinbase only had 15s
-    geminiProbeCalled = true
+    // At 30s, secondFund has had 30s of silence, while coinbase only had 15s
+    secondFundProbeCalled = true
     await act(async () => { vi.advanceTimersByTime(15000) })
 
-    // Gemini expired and probed (probe failed -> stale)
+    // Second fund expired and probed (probe failed -> stale)
     expect(await screen.findByText('Status stale')).toBeTruthy()
 
     // Coinbase is still running and healthy
@@ -482,12 +482,12 @@ describe('Overview status freshness and silent engine expiration', () => {
 
   it('does not treat another fund update as fresh evidence for a cached silent fund', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    let geminiReads = 0
+    let secondFundReads = 0
     fetch.mockImplementation(async (url) => {
       if (url === '/api/exchanges') return { ok: true, json: async () => ({ exchanges: exchangeList }) }
-      if (url.includes('/coinbase/')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
-      if (url.includes('/gemini/')) {
-        if (++geminiReads > 1) return { ok: false, status: 503, json: async () => ({}) }
+      if (url.includes('pair=BTC-USDC')) return { ok: true, json: async () => ({ status: status(100, 7) }) }
+      if (url.includes('pair=ETH-USDC')) {
+        if (++secondFundReads > 1) return { ok: false, status: 503, json: async () => ({}) }
         return { ok: true, json: async () => ({ status: status(900, 90) }) }
       }
       return { ok: true, json: async () => ({}) }
@@ -497,7 +497,7 @@ describe('Overview status freshness and silent engine expiration', () => {
     const silent = { status: status(900, 90), seq: nextRegimeStatusSeq() }
     fixture.snapshots = {
       'coinbase::BTC-USDC': { status: status(100, 7), seq: nextRegimeStatusSeq() },
-      'gemini::ETH-USDC': silent,
+      'coinbase::ETH-USDC': silent,
     }
     rerender(<Overview />)
     await act(async () => { vi.advanceTimersByTime(15000) })
@@ -505,7 +505,7 @@ describe('Overview status freshness and silent engine expiration', () => {
     rerender(<Overview />)
     await act(async () => { vi.advanceTimersByTime(15000) })
     expect(await screen.findByText('Status stale')).toBeTruthy()
-    expect(geminiReads).toBe(2)
+    expect(secondFundReads).toBe(2)
     fixture.snapshots = { ...fixture.snapshots, 'coinbase::BTC-USDC': { status: status(106, 8), seq: nextRegimeStatusSeq() } }
     rerender(<Overview />)
     expect(screen.getByText('Status stale')).toBeTruthy()

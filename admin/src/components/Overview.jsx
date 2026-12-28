@@ -1,5 +1,5 @@
 import Button from './ui/Button'
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link, useNavigate } from '../lib/router'
 import { ExternalLink } from './icons'
 import { useMultiRegimeStatuses } from '../hooks/useTradeEvents'
@@ -13,7 +13,7 @@ import { apiGet } from '../utils/apiClient'
 import { pnlColorClass, signedPrefix } from '../utils/pnlFormat.mjs'
 import { createFundStatusOwner, mergeRegimeStatus, nextRegimeStatusSeq } from '../utils/regimeStatusSnapshot.mjs'
 
-const CelestialVisualization = lazy(() => import('./celestial/CelestialVisualization'))
+import InvestmentGarden from './InvestmentGarden'
 
 const getEngineStatus = (isRunning, isDryRun, lifecycle, engineDown) => {
   if (lifecycle === 'closed') {
@@ -53,7 +53,7 @@ function Overview() {
   const refreshExchanges = async () => {
     // A failed read leaves the existing exchange list as-is; caller UI isn't gated on this.
     const result = await apiGet('/api/exchanges')
-    if (result.ok) setExchanges(result.data.exchanges || [])
+    if (result.ok) setExchanges((result.data.exchanges || []).filter(fund => fund.name === 'coinbase'))
   }
 
   // Per-fund key used in snapshotMap. The /api/exchanges response now returns
@@ -108,7 +108,7 @@ function Overview() {
       const res = await apiGet('/api/exchanges', { signal: controller.signal })
       if (loadOwnerRef.current !== loadId) return
       if (!res.ok) throw new Error(`Exchange list request failed (HTTP ${res.status})`)
-      const exchangeList = res.data.exchanges || []
+      const exchangeList = (res.data.exchanges || []).filter(fund => fund.name === 'coinbase')
       setExchanges(exchangeList)
       setExchangesError(null)
 
@@ -424,7 +424,7 @@ function Overview() {
     <div>
       {/* Header with Add Fund button */}
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-xl font-bold text-white">Funds</h1>
+        <div><h1 className="text-xl font-bold text-white">Funds</h1><p className="mt-1 text-xs text-gray-400">Coinbase only. Dry-run figures are simulated, not exchange balances.</p></div>
         <Button
           onClick={() => setAddFundOpen(true)}
           variant="primary" size="compact" className="font-medium"
@@ -582,17 +582,9 @@ function Overview() {
                 )}
               </div>
 
-              {/* Celestial Visualization */}
-              {card.celestial?.enabled && card.celestial?.bodies?.length > 0 && (
-                <div className="pointer-events-none mb-3">
-                  <Suspense fallback={<div className="bg-gray-900 rounded-sm p-2 text-xs text-gray-400">Loading...</div>}>
-                    <CelestialVisualization
-                      celestial={card.celestial}
-                      currentPrice={card.lastPrice}
-                      maxUsdcDeployed={card.maxUsdcDeployed}
-                      baseCurrency={card.baseCurrency}
-                    />
-                  </Suspense>
+              {card.celestial?.bodies?.length > 0 && (
+                <div className="mb-3">
+                  <InvestmentGarden celestial={card.celestial} currentPrice={card.lastPrice} quoteCurrency={card.quoteCurrency} isDryRun={card.isDryRun} compact />
                 </div>
               )}
 
@@ -729,7 +721,7 @@ function Overview() {
 
       {cards.length === 0 && !exchangesError && (
         <div className="text-center text-gray-400 py-12">
-          No exchanges configured. Add an exchange to get started.
+          No Coinbase funds are configured.
         </div>
       )}
     </div>

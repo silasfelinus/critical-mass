@@ -13,101 +13,34 @@ import dogePilot from '../../../docs/doge-pilot-fund.example.json'
  * operator presses Start from the fund header.
  */
 
-// Per-exchange pair format conventions and defaults
-const EXCHANGE_FORMATS = {
-  coinbase: {
-    placeholder: 'BTC-USDC',
-    defaultPair: 'BTC-USDC',
-    hint: 'Coinbase format: BASE-QUOTE (e.g. BTC-USDC, ETH-USDC, SOL-USDC)',
-    separator: '-',
-  },
-  gemini: {
-    placeholder: 'BTCUSD',
-    defaultPair: 'BTCUSD',
-    hint: 'Gemini format: BASEQUOTE all uppercase (e.g. BTCUSD, ETHUSD, SOLUSD)',
-    separator: '',
-  },
-  cryptocom: {
-    placeholder: 'BTC_USD',
-    defaultPair: 'BTC_USD',
-    hint: 'Crypto.com format: BASE_QUOTE (e.g. BTC_USD, ETH_USD, CRO_USD)',
-    separator: '_',
-  },
-}
-
-const fallbackFormat = {
+const coinbaseFormat = {
   placeholder: 'BTC-USDC',
   defaultPair: 'BTC-USDC',
-  hint: 'Enter the trading pair as it appears on the exchange.',
-  separator: '-',
+  hint: 'Coinbase format: BASE-QUOTE (e.g. DOGE-USD).',
 }
 
-/**
- * Normalize a pair string to the selected exchange's format.
- * - Uppercase, alphanumeric only
- * - Coinbase: any separator → '-' (BTCUSDC stays as-is, BTC_USD → BTC-USD)
- * - Gemini: separators stripped (BTC-USD → BTCUSD, BTC_USD → BTCUSD)
- * - Crypto.com: any separator → '_' (BTC-USD → BTC_USD)
- */
-const formatPairForExchange = (input, exchange) => {
-  if (!input) return ''
-  // Strip anything that isn't alphanumeric, dash, or underscore
-  let cleaned = input.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
-  const fmt = EXCHANGE_FORMATS[exchange] || fallbackFormat
-  if (fmt.separator === '') {
-    return cleaned.replace(/[-_]/g, '')
-  }
-  if (fmt.separator === '-') {
-    return cleaned.replace(/_/g, '-')
-  }
-  if (fmt.separator === '_') {
-    return cleaned.replace(/-/g, '_')
-  }
-  return cleaned
-}
+const formatPair = (value) => value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').replace(/_/g, '-')
 
 // Mounted only while open (ModalDialog's mount-once contract), so every open
 // starts from fresh initial state — no reset-on-open effect needed.
 function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
-  // The exchanges prop contains one entry per (exchange, pair) fund — collapse
-  // to unique exchange names so the dropdown lists each exchange once.
-  const exchangeNames = Array.from(new Set((exchanges || []).map(e => e.name)))
-  const initialExchange = exchangeNames[0] || 'gemini'
-  const [exchange, setExchange] = useState(initialExchange)
-  const [pair, setPair] = useState(EXCHANGE_FORMATS[initialExchange]?.defaultPair || '')
+  const exchange = 'coinbase'
+  const [pair, setPair] = useState(coinbaseFormat.defaultPair)
   const [totalAllocation, setTotalAllocation] = useState('5000')
   const [dryRun, setDryRun] = useState(true)
   const [pilotSelected, setPilotSelected] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
 
-  const fmt = EXCHANGE_FORMATS[exchange] || fallbackFormat
+  const fmt = coinbaseFormat
   const pilotExists = exchanges.some(e => e.name === 'coinbase' && (e.pair === dogePilot.pair || e.productId === dogePilot.productId))
-  const pilotAvailable = exchangeNames.includes('coinbase') && !pilotExists
+  const pilotAvailable = !pilotExists
   const choosePilot = () => {
-    setExchange('coinbase')
     setPair(dogePilot.pair)
     setTotalAllocation(String(dogePilot.totalAllocation))
     setDryRun(true)
     setPilotSelected(true)
     setError(null)
-  }
-
-  // When the exchange dropdown changes, re-format the existing pair value
-  // to the new exchange's separator convention. This lets the operator type
-  // BTC-USDC, switch to gemini, and have it automatically become BTCUSD.
-  const handleExchangeChange = (newExchange) => {
-    setExchange(newExchange)
-    setPair((prev) => {
-      // If the previous value matches the previous exchange's default, swap
-      // to the new exchange's default (so switching exchanges shows the new
-      // format right away). Otherwise just re-format whatever the user typed.
-      const prevDefault = EXCHANGE_FORMATS[exchange]?.defaultPair
-      if (prev === prevDefault) {
-        return EXCHANGE_FORMATS[newExchange]?.defaultPair || ''
-      }
-      return formatPairForExchange(prev, newExchange)
-    })
   }
 
   const handleSubmit = async (e) => {
@@ -166,11 +99,11 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
     <ModalDialog onClose={onClose} labelledBy="add-fund-title" describedBy="add-fund-description" dismissible={!submitting}>
       <h2 id="add-fund-title" className="text-lg font-bold text-white mb-4">Add Fund</h2>
       <p id="add-fund-description" className="text-sm text-gray-400 mb-4">
-        Create a new trading fund on an existing exchange. The fund is created stopped, and in <span className="text-purple-400">dry-run mode</span> unless you untick the box below. Nothing trades until you press Start in the fund header, so review its config first.
+        Create a new Coinbase fund. The fund is created stopped, and in <span className="text-purple-400">dry-run mode</span> unless you untick the box below. Nothing trades until you press Start in the fund header, so review its config first.
       </p>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {exchangeNames.includes('coinbase') && (
+        {(
           <div className="rounded-sm border border-gray-700 p-3 space-y-2">
             <div className="text-sm font-medium text-white">DOGE-USD execution pilot</div>
             <p className="text-xs text-gray-400">Prepare a stopped $100 paper fund with a fixed $100 deployment limit and fee estimate. No money moves.</p>
@@ -184,21 +117,6 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
           </div>
         )}
         <div>
-          <label htmlFor="add-fund-exchange" className="block text-xs uppercase tracking-wider text-gray-400 mb-1">Exchange</label>
-          <select
-            id="add-fund-exchange"
-            value={exchange}
-            onChange={(e) => handleExchangeChange(e.target.value)}
-            className="w-full min-h-11 bg-gray-900 border border-gray-700 rounded-sm px-3 py-2 text-white focus:border-blue-500 focus:outline-hidden"
-            disabled={submitting || pilotSelected}
-          >
-            {exchangeNames.map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </select>
-        </div>
-
-        <div>
           <label htmlFor="add-fund-pair" className="block text-xs uppercase tracking-wider text-gray-400 mb-1">Pair</label>
           <input
             id="add-fund-pair"
@@ -206,7 +124,7 @@ function AddFundDialog({ onClose, onCreated, exchanges = [] }) {
             onFocus={(e) => e.target.select()}
             type="text"
             value={pair}
-            onChange={(e) => setPair(formatPairForExchange(e.target.value, exchange))}
+            onChange={(e) => setPair(formatPair(e.target.value))}
             placeholder={fmt.placeholder}
             className="w-full min-h-11 bg-gray-900 border border-gray-700 rounded-sm px-3 py-2 text-white font-mono focus:border-blue-500 focus:outline-hidden"
             disabled={submitting || pilotSelected}
