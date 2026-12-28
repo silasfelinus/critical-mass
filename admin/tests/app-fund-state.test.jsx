@@ -47,17 +47,17 @@ beforeAll(async () => {
   window.history.replaceState({}, '', '/coinbase/BTC-USDC/config')
   vi.stubGlobal('fetch', vi.fn((url, options) => {
     if (options?.method && options.method !== 'GET') return Promise.resolve(response({}))
-    if (url === '/api/exchanges') return Promise.resolve(response({ exchanges: ['coinbase', 'gemini'].map(name => ({
-      name, pair: 'BTC-USDC', productId: 'BTC-USDC', strategy: 'regime', regimeEnabled: true,
+    if (url === '/api/exchanges') return Promise.resolve(response({ exchanges: ['BTC-USDC', 'ETH-USDC'].map(pair => ({
+      name: 'coinbase', pair, productId: pair, strategy: 'regime', regimeEnabled: true,
     })) }))
-    if (url.includes('/gemini/')) return Promise.resolve(response({}, false))
+    if (url.includes('pair=ETH-USDC')) return Promise.resolve(response({}, false))
     if (url.includes('/regime/status')) return Promise.resolve(response(status(true, true)))
     return Promise.resolve(response({ config: config(111, true) }))
   }))
   render(<BrowserRouter><App /></BrowserRouter>)
   await screen.findByDisplayValue('111')
   await screen.findByRole('button', { name: 'Stop', exact: true })
-  await switchFund('gemini')
+  await switchFund('ETH-USDC')
   // Also warm the failed-load render path (Retry actions) the failure tests hit.
   await screen.findByRole('button', { name: 'Retry configuration' })
   await screen.findByRole('button', { name: 'Retry engine status' })
@@ -74,8 +74,8 @@ beforeEach(() => {
   })
   vi.stubGlobal('fetch', vi.fn((url, options) => {
     if (options?.method && options.method !== 'GET') return Promise.resolve(response({}))
-    if (url === '/api/exchanges') return Promise.resolve(response({ exchanges: ['coinbase', 'gemini'].map(name => ({
-      name, pair: 'BTC-USDC', productId: 'BTC-USDC', strategy: 'regime', regimeEnabled: true,
+    if (url === '/api/exchanges') return Promise.resolve(response({ exchanges: ['BTC-USDC', 'ETH-USDC'].map(pair => ({
+      name: 'coinbase', pair, productId: pair, strategy: 'regime', regimeEnabled: true,
     })) }))
     return Promise.resolve(read(url, options))
   }))
@@ -83,10 +83,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 
 const mount = () => render(<BrowserRouter><App /></BrowserRouter>)
-async function switchFund(exchange) {
+async function switchFund(pair) {
   fireEvent.click(document.querySelector('.exchange-selector > button'))
-  fireEvent.click(screen.getByRole('button', { name: new RegExp(`${exchange} BTC-USDC`) }))
-  await waitFor(() => expect(window.location.pathname).toBe(`/${exchange}/BTC-USDC/config`))
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`coinbase ${pair}`) }))
+  await waitFor(() => expect(window.location.pathname).toBe(`/coinbase/${pair}/config`))
 }
 const saveButton = () => screen.getByRole('button', { name: 'Save Configuration' })
 function expectUnknownStatus() {
@@ -100,11 +100,11 @@ it('never renders or writes A config while B loads, then saves only B values wit
   await screen.findByDisplayValue('111')
   expect(await screen.findByRole('button', { name: 'Stop', exact: true })).toBeTruthy()
   read.mockImplementation(url => {
-    if (url.includes('/gemini/summary')) return summaryB.promise
-    if (url.includes('/gemini/regime/status')) return statusB.promise
+    if (url.includes('/summary?pair=ETH-USDC')) return summaryB.promise
+    if (url.includes('/regime/status?pair=ETH-USDC')) return statusB.promise
     return response({})
   })
-  await switchFund('gemini')
+  await switchFund('ETH-USDC')
   expect(screen.queryByDisplayValue('111')).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.queryByRole('switch')).toBeNull()
@@ -123,7 +123,7 @@ it('never renders or writes A config while B loads, then saves only B values wit
   fireEvent.click(saveButton())
   await waitFor(() => expect(fetch.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(true))
   const [url, options] = fetch.mock.calls.find(([, options]) => options?.method === 'PUT')
-  expect(url).toBe('/api/gemini/config?pair=BTC-USDC')
+  expect(url).toBe('/api/coinbase/config?pair=ETH-USDC')
   // Save sends only the edit made on B's draft (#1395).
   expect(JSON.parse(options.body)).toEqual({ regime: { baseSizeUsdc: 333 } })
   await act(async () => statusB.resolve(response(status(false, false, 'closed'))))
@@ -148,7 +148,7 @@ it('keeps fund-view navigation reachable beside the populated running dry-run co
   for (const label of ['Reset', 'Close Fund', 'Stop']) {
     expect(screen.getByRole('button', { name: label, exact: true })).toBeTruthy()
   }
-  expect(tabs.querySelectorAll('a')).toHaveLength(7)
+  expect(tabs.querySelectorAll('a')).toHaveLength(8)
   expect(screen.queryByRole('link', { name: 'K8 Wildlife' })).toBeNull()
 
   for (const [label, route] of [['Config', 'config'], ['Charts', 'charts'], ['Logs', 'logs']]) {
@@ -163,10 +163,10 @@ for (const failure of ['http', 'network']) it(`shows B ${failure} failures with 
   await screen.findByDisplayValue('111')
   await screen.findByRole('button', { name: 'Stop', exact: true })
   read.mockImplementation(url => {
-    if (url.includes('/gemini/')) return failure === 'http' ? response({}, false) : Promise.reject(new Error('offline'))
+    if (url.includes('pair=ETH-USDC')) return failure === 'http' ? response({}, false) : Promise.reject(new Error('offline'))
     return response({})
   })
-  await switchFund('gemini')
+  await switchFund('ETH-USDC')
   await screen.findByRole('button', { name: 'Retry configuration' })
   await screen.findByRole('button', { name: 'Retry engine status' })
   expect(screen.getByText(/Failed to load configuration/)).toBeTruthy()
@@ -193,19 +193,19 @@ it('rejects late A JSON responses after navigating A → B → A, even when fetc
   const oldSummary = deferred(), oldStatus = deferred()
   let summaryReads = 0, statusReads = 0
   read.mockImplementation(url => {
-    if (url.includes('/coinbase/summary')) return ++summaryReads === 1
+    if (url.includes('/coinbase/summary?pair=BTC-USDC')) return ++summaryReads === 1
       ? { ok: true, json: () => oldSummary.promise } : response({ config: config(333) })
-    if (url.includes('/coinbase/regime/status')) return ++statusReads === 1
+    if (url.includes('/coinbase/regime/status?pair=BTC-USDC')) return ++statusReads === 1
       ? { ok: true, json: () => oldStatus.promise } : response(status(false))
-    if (url.includes('/gemini/summary')) return response({ config: config(222) })
-    if (url.includes('/gemini/regime/status')) return response(status(false))
+    if (url.includes('/summary?pair=ETH-USDC')) return response({ config: config(222) })
+    if (url.includes('/regime/status?pair=ETH-USDC')) return response(status(false))
     return response({})
   })
   mount()
   await screen.findByText('Loading configuration...')
-  await switchFund('gemini')
+  await switchFund('ETH-USDC')
   await screen.findByDisplayValue('222')
-  await switchFund('coinbase')
+  await switchFund('BTC-USDC')
   await screen.findByDisplayValue('333')
   expect(await screen.findByRole('button', { name: 'Start', exact: true })).toBeTruthy()
   await act(async () => {
@@ -240,7 +240,7 @@ for (const lifecycle of ['draining', 'closed']) it(`clears the previous fund's $
   await screen.findByText(lifecycle.toUpperCase(), { exact: true })
   const pending = deferred()
   read.mockImplementation(url => url.includes('/summary') ? response({ config: config(222) }) : pending.promise)
-  await switchFund('gemini')
+  await switchFund('ETH-USDC')
   await screen.findByDisplayValue('222')
   expectUnknownStatus()
 })
@@ -267,7 +267,7 @@ it('follows pushed regime:state events for the current fund without polling stat
     const statusReads = () => read.mock.calls.filter(([url]) => url.includes('/regime/status')).length
     const before = statusReads()
     expect(intervals.mock.calls.some(([, delay]) => delay === 5000)).toBe(false)
-    await act(async () => socket.fire('regime:state', { exchange: 'gemini', pair: 'BTC-USDC', isRunning: false, isDryRun: false, lifecycle: 'active' }))
+    await act(async () => socket.fire('regime:state', { exchange: 'coinbase', pair: 'ETH-USDC', isRunning: false, isDryRun: false, lifecycle: 'active' }))
     expect(screen.getByRole('button', { name: 'Stop', exact: true })).toBeTruthy()
     await act(async () => socket.fire('regime:state', { exchange: 'coinbase', pair: 'BTC-USDC', isRunning: false, isDryRun: false, lifecycle: 'draining' }))
     await screen.findByRole('button', { name: 'Start', exact: true })
@@ -350,11 +350,11 @@ it('does not report real-money mode from a missing runtime flag', async () => {
 })
 
 it('redirects an old fund wildlife URL back to the same fund without opening a separate shell', async () => {
-  window.history.replaceState({}, '', '/gemini/BTC-USDC/k8')
+  window.history.replaceState({}, '', '/coinbase/BTC-USDC/k8')
   const pushState = vi.spyOn(window.history, 'pushState')
   try {
     mount()
-    await waitFor(() => expect(window.location.pathname).toBe('/gemini/BTC-USDC'))
+    await waitFor(() => expect(window.location.pathname).toBe('/coinbase/BTC-USDC'))
     expect(pushState).not.toHaveBeenCalled()
     expect(screen.queryByRole('link', { name: 'K8 Wildlife' })).toBeNull()
   } finally {

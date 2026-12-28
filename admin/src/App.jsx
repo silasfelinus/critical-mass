@@ -5,16 +5,13 @@ import AddFundModal from './components/AddFundModal'
 import Button from './components/ui/Button'
 import RetryBanner from './components/ui/RetryBanner'
 import ModalDialog from './components/ModalDialog'
+import { version as appVersion } from '../../package.json'
 
 // Top-level section links, rendered in both the desktop bar and the mobile menu.
 const SECTION_LINKS = [
   { to: '/', label: 'Funds', end: true },
-  { to: '/notifications', label: 'Notifications' },
-  { to: '/backups', label: 'Backups' },
-  { to: '/systems', label: 'Systems' },
+  { to: '/settings', label: 'Settings' },
   { to: '/updown', label: 'UpDown' },
-  { to: '/sentinel', label: 'Sentinel' },
-  { to: '/ai', label: 'AI Providers' },
   { to: '/gateway', label: 'Gateway' },
 ]
 
@@ -33,14 +30,10 @@ const KeysConfig = lazy(() => import('./components/KeysConfig'))
 const NotificationsConfig = lazy(() => import('./components/NotificationsConfig'))
 const BackupRestore = lazy(() => import('./components/BackupRestore'))
 const RegimeDashboard = lazy(() => import('./components/RegimeDashboard'))
-const Systems = lazy(() => import('./components/Systems'))
-const AIProviders = lazy(() => import('./components/ai/Providers'))
 const LogViewer = lazy(() => import('./components/LogViewer'))
 const GatewayAccess = lazy(() => import('./components/GatewayAccess'))
 const UpDownDashboard = lazy(() => import('./components/updown/Dashboard'))
 const ScorecardAnalysis = lazy(() => import('./components/updown/ScorecardAnalysis'))
-const SentinelDashboard = lazy(() => import('./components/sentinel/Dashboard'))
-import AlertBanner from './components/sentinel/AlertBanner'
 import { ToastProvider, useToast, tradeEventToToast } from './components/Toast'
 import { useTradeEvents, useRealtimeConnection } from './hooks/useTradeEvents'
 import { pairQuery as buildPairQuery } from './utils/api'
@@ -112,7 +105,7 @@ const getTabsForStrategy = (strategy) => {
 }
 
 // Valid exchange names
-const VALID_EXCHANGES = ['coinbase', 'gemini', 'cryptocom']
+const VALID_EXCHANGES = ['coinbase']
 
 class RouteErrorBoundary extends Component {
   state = { hasError: false }
@@ -143,13 +136,26 @@ function RouteLoadingFallback() {
   )
 }
 
+function SettingsHub({ children }) {
+  return (
+    <section aria-label="Settings" className="space-y-4">
+      <div><h1 className="text-xl font-semibold text-white">Settings</h1><p className="mt-1 text-sm text-gray-400">Critical Mass {appVersion}</p></div>
+      <nav aria-label="Settings pages" className="flex flex-wrap gap-2">
+        <NavLink className="inline-flex min-h-11 items-center rounded-sm bg-gray-800 px-4 text-white" to="/settings/notifications">Notifications</NavLink>
+        <NavLink className="inline-flex min-h-11 items-center rounded-sm bg-gray-800 px-4 text-white" to="/settings/backups">Backups</NavLink>
+      </nav>
+      {children}
+    </section>
+  )
+}
+
 // Component that listens to trade events and shows toasts
 function TradeEventListener() {
   const { addToast } = useToast()
   const { latestEvent } = useTradeEvents()
 
   useEffect(() => {
-    if (latestEvent) {
+    if (latestEvent?.exchange === 'coinbase') {
       // Only show toasts for significant events (skip info-level like price checks)
       const significantTypes = ['buy_filled', 'sell_placed', 'order_filled', 'complete', 'error', 'skipped']
       if (significantTypes.includes(latestEvent.type)) {
@@ -328,26 +334,19 @@ function AppContent() {
     const data = result.data
     setExchangesError(null)
     setExchangesLoaded(true)
-    setExchanges(data.exchanges || [])
+    const visibleFunds = (data.exchanges || []).filter((fund) => fund.name === 'coinbase')
+    setExchanges(visibleFunds)
     setSimpleDcaEnabled(data.simpleDcaEnabled ?? false)
     // Only auto-select exchange on initial load if not already in URL
     // On root "/" (overview page), just set defaults without navigating away
     if (autoSelect && !urlExchange) {
-      const enabled = data.exchanges?.find(e => e.enabled || e.regimeEnabled)
-      const first = data.exchanges?.[0]
+      const enabled = visibleFunds.find(e => e.enabled || e.regimeEnabled)
+      const first = visibleFunds[0]
       const targetExchange = enabled?.name || first?.name || 'coinbase'
-      const exchangeConfig = enabled || first
-      const targetPair = exchangeConfig?.productId || 'BTC-USDC'
       setLastExchange(targetExchange)
-      // Don't redirect away from non-exchange pages (overview, notifications, etc.)
-      const nonExchangePaths = ['/', '/updown', '/sentinel', '/gateway', '/notifications', '/backups', '/systems', '/ai', '/k8']
-      const isNonExchangePage = nonExchangePaths.some(p => location.pathname === p || location.pathname.startsWith(p + '/'))
-      if (!isNonExchangePage) {
-        navigate(`/${targetExchange}/${targetPair}`, { replace: true })
-      }
     } else if (autoSelect && urlExchange && !urlPair) {
       // URL has exchange but no pair - redirect to pair path
-      const exchangeConfig = data.exchanges?.find(e => e.name === urlExchange)
+      const exchangeConfig = visibleFunds.find(e => e.name === urlExchange)
       const targetPair = exchangeConfig?.productId || 'BTC-USDC'
       navigate(`/${urlExchange}/${targetPair}`, { replace: true })
     }
@@ -653,14 +652,10 @@ function AppContent() {
   // Check if on overview page
   const isOverview = location.pathname === '/' || /^\/k8(?:\/|$)/i.test(location.pathname)
 
-  // Check if on AI pages
-  const isAI = location.pathname.startsWith('/ai')
+  const isSettings = location.pathname === '/settings' || location.pathname.startsWith('/settings/')
 
   // Check if on UpDown pages
   const isUpDown = location.pathname.startsWith('/updown')
-
-  // Check if on Sentinel pages
-  const isSentinel = location.pathname.startsWith('/sentinel')
 
   // Check if on Gateway logs page
   const isGateway = location.pathname.startsWith('/gateway')
@@ -681,7 +676,7 @@ function AppContent() {
           <div className="max-w-[95%] xl:max-w-[1400px] 2xl:max-w-[1800px] 3xl:max-w-[2000px] mx-auto px-4 2xl:px-6 py-2 md:py-4">
             <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 xl:gap-3">
               {/* Top row: Title + Exchange selector */}
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Link to="/" className="text-lg md:text-2xl font-bold text-white hover:text-gray-200 flex items-center gap-2 whitespace-nowrap min-w-0 shrink">
                   <svg viewBox="0 0 32 32" className="w-6 h-6 md:w-8 md:h-8 shrink-0" aria-hidden="true">
                     {/* Outer orbit ring */}
@@ -704,12 +699,15 @@ function AppContent() {
                   </svg>
                   Critical Mass
                 </Link>
-                <div className="flex items-center gap-1.5 xl:hidden shrink-0">
+                <div className="flex items-center gap-1.5 xl:hidden">
+                  <NavLink end to="/" className="inline-flex min-h-11 items-center px-2 text-sm text-gray-200">Funds</NavLink>
+                  <NavLink to="/settings" className="inline-flex min-h-11 items-center px-2 text-sm text-gray-200">Settings</NavLink>
                   {/* Hamburger menu button for mobile */}
                   <button
                     onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                     className="min-h-11 min-w-11 p-2 text-gray-400 hover:text-white transition-colors inline-flex items-center justify-center"
                     aria-label="Toggle menu"
+                    aria-expanded={mobileMenuOpen}
                   >
                     {mobileMenuOpen ? (
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -759,17 +757,18 @@ function AppContent() {
         </header>
 
         {/* Exchange sub-nav (hidden on overview and AI pages) */}
-        {!isOverview && !isAI && !isUpDown && !isSentinel && !isGateway && (
+        {urlExchange && !isOverview && !isSettings && !isUpDown && !isGateway && (
           <nav aria-label="Fund views" className="bg-gray-800 border-b border-gray-700">
             <div className="max-w-[95%] xl:max-w-[1400px] 2xl:max-w-[1800px] 3xl:max-w-[2000px] mx-auto px-4 2xl:px-6">
-              <div className="flex flex-col xl:flex-row xl:items-center gap-0 xl:gap-2">
-                <div className="flex w-full xl:w-auto gap-1 overflow-x-auto min-w-0">
+              <div className="flex flex-col gap-1 py-1">
+                <div className="order-2 flex flex-wrap items-center gap-x-1">
+                  <Link to="/" className="inline-flex items-center min-h-11 px-3 text-sm font-medium text-gray-300 hover:text-white">All funds</Link>
                   {!fundsUnavailable && tabs.map(tab => (
                     <Link
                       key={tab.path}
                       to={buildPath(tab.path)}
                       aria-current={isActiveTab(tab.path) ? 'page' : undefined}
-                      className={`px-3 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center min-h-11 px-3 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
                         isActiveTab(tab.path)
                           ? 'text-white border-b-2 border-blue-500'
                           : 'text-gray-400 hover:text-white'
@@ -779,7 +778,7 @@ function AppContent() {
                     </Link>
                   ))}
                 </div>
-                <div className="flex items-center gap-2 md:gap-3 flex-wrap max-w-full px-3 md:px-0 py-1.5 shrink-0 xl:ml-auto">
+                <div className="order-1 flex flex-wrap items-center gap-2 md:gap-3 min-w-0 max-w-full py-1.5">
                   {fundsUnavailable ? (
                     <div role="alert" className="flex items-center gap-2 text-xs md:text-sm text-red-300">
                       <span>Could not load funds ({exchangesError})</span>
@@ -824,7 +823,7 @@ function AppContent() {
                         CLOSED
                       </span>
                     )}
-                    <div className="flex items-center gap-1 md:gap-1.5 text-xs md:text-sm">
+                    <div className="flex items-center gap-1 md:gap-1.5 text-xs md:text-sm" aria-label="Selected fund engine status">
                       <span className={`w-1.5 md:w-2 h-1.5 md:h-2 rounded-full ${regimeRunning ? 'bg-green-500 animate-pulse' : 'bg-gray-500'}`} />
                       <span className={regimeRunning ? 'text-green-400' : 'text-gray-400'}>
                         {regimeRunning ? 'Running' : 'Stopped'}
@@ -898,9 +897,6 @@ function AppContent() {
             </div>
           </nav>
         )}
-
-        {/* Global Alert Banner */}
-        <AlertBanner />
 
         {/* Close Fund confirmation dialog */}
         {closeFundDialogOpen && (
@@ -1057,7 +1053,7 @@ function AppContent() {
             <RetryBanner message={error} onRetry={fetchData} />
           )}
 
-          {loading && !summary && !isActiveTab('/config') && !isActiveTab('/k8') && !isOverview && !isAI && !isUpDown && !isSentinel && !isGateway ? (
+          {loading && !summary && !isActiveTab('/config') && !isActiveTab('/k8') && urlExchange && !isOverview && !isSettings && !isUpDown && !isGateway ? (
             <RouteLoadingFallback />
           ) : (
             <RouteErrorBoundary key={location.pathname}>
@@ -1072,69 +1068,59 @@ function AppContent() {
                   and remounts the dashboard whenever the user navigates to a
                   different fund — this guarantees fresh state and re-fetched
                   data instead of stale data from the previous fund. */}
-              <Route path="/:exchange/:pair" element={
+              <Route path="/coinbase/:pair" element={
                 currentStrategy === 'regime'
                   ? <RegimeDashboard key={`${currentExchange}-${currentPair}`} exchange={currentExchange} pair={currentPair} />
                   : <Dashboard key={`${currentExchange}-${currentPair}`} summary={summary} onRefresh={fetchData} exchange={currentExchange} pair={currentPair} />
               } />
-              <Route path="/:exchange/:pair/cost-basis" element={
+              <Route path="/coinbase/:pair/cost-basis" element={
                 currentStrategy === 'regime'
                   ? <CostBasisRegime key={`${currentExchange}-${currentPair}`} exchange={currentExchange} pair={currentPair} />
                   : <CostBasisDCA key={`${currentExchange}-${currentPair}`} summary={summary} quoteCurrency={getQuoteCurrency(summary?.config?.productId)} exchange={currentExchange} pair={currentPair} />
               } />
-              <Route path="/:exchange/:pair/transactions" element={
+              <Route path="/coinbase/:pair/transactions" element={
                 currentStrategy === 'regime'
                   ? <TransactionsRegime key={`${currentExchange}-${currentPair}`} exchange={currentExchange} pair={currentPair} />
                   : <TransactionsDCA transactions={summary?.transactions} baseCurrency={getBaseCurrency(summary?.config?.productId)} quoteCurrency={getQuoteCurrency(summary?.config?.productId)} />
               } />
-              <Route path="/:exchange/:pair/charts" element={
+              <Route path="/coinbase/:pair/charts" element={
                 currentStrategy === 'regime'
                   ? <ChartsRegime key={`${currentExchange}-${currentPair}`} exchange={currentExchange} pair={currentPair} />
                   : <ChartsDCA summary={summary} quoteCurrency={getQuoteCurrency(summary?.config?.productId)} />
               } />
-              <Route path="/:exchange/:pair/k8" element={<Navigate to={`/${currentExchange}/${currentPair}`} replace />} />
-              <Route path="/:exchange/:pair/config" element={<ConfigEditor key={`${currentExchange}-${currentPair}`} config={summary?.config} loadError={error || (!loading && !summary?.config ? 'Configuration is unavailable' : null)} onRetry={fetchData} onSave={fetchData} exchange={currentExchange} pair={currentPair} strategy={currentStrategy} engineRunning={regimeRunning} engineDryRun={regimeDryRun} onRestart={fetchRegimeStatus} />} />
+              <Route path="/coinbase/:pair/k8" element={<Navigate to={`/${currentExchange}/${currentPair}`} replace />} />
+              <Route path="/coinbase/:pair/config" element={<ConfigEditor key={`${currentExchange}-${currentPair}`} config={summary?.config} loadError={error || (!loading && !summary?.config ? 'Configuration is unavailable' : null)} onRetry={fetchData} onSave={fetchData} exchange={currentExchange} pair={currentPair} strategy={currentStrategy} engineRunning={regimeRunning} engineDryRun={regimeDryRun} onRestart={fetchRegimeStatus} />} />
 
               {/* DCA-only routes (backtest, optimizer) */}
               {simpleDcaEnabled && currentStrategy !== 'regime' && <>
-              <Route path="/:exchange/:pair/backtest" element={<Backtest key={`${currentExchange}:${currentPair}`} summary={summary} exchange={currentExchange} pair={currentPair} quoteCurrency={getQuoteCurrency(summary?.config?.productId)} />} />
-              <Route path="/:exchange/:pair/optimizer" element={<Optimizer key={`${currentExchange}:${currentPair}`} exchange={currentExchange} pair={currentPair} />} />
+              <Route path="/coinbase/:pair/backtest" element={<Backtest key={`${currentExchange}:${currentPair}`} summary={summary} exchange={currentExchange} pair={currentPair} quoteCurrency={getQuoteCurrency(summary?.config?.productId)} />} />
+              <Route path="/coinbase/:pair/optimizer" element={<Optimizer key={`${currentExchange}:${currentPair}`} exchange={currentExchange} pair={currentPair} />} />
               </>}
 
               {/* API Keys - in sub-nav tabs */}
-              <Route path="/:exchange/:pair/keys" element={<KeysConfig key={currentExchange} exchange={currentExchange} funds={exchanges.filter(e => e.name === currentExchange)} onSave={fetchExchanges} />} />
+              <Route path="/coinbase/:pair/keys" element={<KeysConfig key={currentExchange} exchange={currentExchange} funds={exchanges.filter(e => e.name === currentExchange)} onSave={fetchExchanges} />} />
 
               {/* PM2 Logs - per exchange engine */}
-              <Route path="/:exchange/:pair/logs" element={<LogViewer processName={`critical-mass-${currentExchange}`} />} />
+              <Route path="/coinbase/:pair/logs" element={<LogViewer processName={`critical-mass-${currentExchange}`} />} />
 
-              {/* Notifications - global (not exchange-specific) */}
-              <Route path="/notifications" element={<NotificationsConfig />} />
-
-              {/* Backups - global (not exchange-specific) */}
-              <Route path="/backups" element={<BackupRestore />} />
-
-              {/* Systems - debug showcase of all celestial body types */}
-              <Route path="/systems" element={<Systems />} />
-
-              {/* AI Provider management */}
-              <Route path="/ai" element={<AIProviders />} />
+              <Route path="/settings" element={<SettingsHub />} />
+              <Route path="/settings/notifications" element={<SettingsHub><NotificationsConfig /></SettingsHub>} />
+              <Route path="/settings/backups" element={<SettingsHub><BackupRestore /></SettingsHub>} />
+              <Route path="/notifications" element={<Navigate to="/settings/notifications" replace />} />
+              <Route path="/backups" element={<Navigate to="/settings/backups" replace />} />
 
               {/* UpDown BTC perp-long dashboard */}
               <Route path="/updown/analysis" element={<ScorecardAnalysis />} />
               <Route path="/updown" element={<UpDownDashboard />} />
-
-              {/* Sentinel news monitor */}
-              <Route path="/sentinel" element={<SentinelDashboard />} />
 
               {/* Gateway access + logs */}
               <Route path="/gateway" element={<GatewayAccess />} />
               <Route path="/gateway/logs" element={<LogViewer processName="critical-mass" />} />
 
               {/* Legacy route - redirect /:exchange (without pair) to /:exchange/:pair */}
-              <Route path="/:exchange" element={<Navigate to={`/${currentExchange}/${currentPair}`} replace />} />
+              <Route path="/coinbase" element={<Navigate to={`/${currentExchange}/${currentPair}`} replace />} />
 
-              {/* Catch invalid routes - redirect to current exchange/pair */}
-              <Route path="*" element={<Navigate to={`/${currentExchange}/${currentPair}`} replace />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
             </RouteErrorBoundary>

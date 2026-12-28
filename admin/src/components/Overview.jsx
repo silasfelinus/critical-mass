@@ -1,5 +1,5 @@
 import Button from './ui/Button'
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link, useNavigate } from '../lib/router'
 import { ExternalLink } from './icons'
 import { useMultiRegimeStatuses } from '../hooks/useTradeEvents'
@@ -13,7 +13,20 @@ import { apiGet } from '../utils/apiClient'
 import { pnlColorClass, signedPrefix } from '../utils/pnlFormat.mjs'
 import { createFundStatusOwner, mergeRegimeStatus, nextRegimeStatusSeq } from '../utils/regimeStatusSnapshot.mjs'
 
-const CelestialVisualization = lazy(() => import('./celestial/CelestialVisualization'))
+import InvestmentGarden from './InvestmentGarden'
+
+const hiddenFundsKey = 'critical-mass:hidden-fund-cards:v1'
+const readHiddenFunds = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(hiddenFundsKey) || '[]')
+    return Array.isArray(stored) ? [...new Set(stored.filter(key => typeof key === 'string' && /^coinbase::[A-Z0-9]+-[A-Z0-9]+$/.test(key)))].slice(0, 200) : []
+  } catch {
+    return []
+  }
+}
+const canHideFund = card => card.status?.isRunning === false &&
+  !card.stale && !card.statusUnavailable && !card.engineDown &&
+  card.lifecycle !== 'draining' && card.lifecycle !== 'closed' && card.totalAssetQty === 0
 
 const getEngineStatus = (isRunning, isDryRun, lifecycle, engineDown) => {
   if (lifecycle === 'closed') {
@@ -41,6 +54,14 @@ function Overview() {
   const [exchangesError, setExchangesError] = useState(null)
   const [loading, setLoading] = useState(true)
   const [addFundOpen, setAddFundOpen] = useState(false)
+  const [hiddenFunds, setHiddenFunds] = useState(readHiddenFunds)
+  const [showHiddenFunds, setShowHiddenFunds] = useState(false)
+  const setFundHidden = (key, hidden) => setHiddenFunds(previous => hidden
+    ? [...new Set([...previous, key])].slice(-200)
+    : previous.filter(other => other !== key))
+  useEffect(() => {
+    try { localStorage.setItem(hiddenFundsKey, JSON.stringify(hiddenFunds)) } catch { /* this session still works */ }
+  }, [hiddenFunds])
   const loadOwnerRef = useRef(0)
   const abortControllerRef = useRef(null)
   const snapshotMapRef = useRef(snapshotMap)
@@ -53,7 +74,7 @@ function Overview() {
   const refreshExchanges = async () => {
     // A failed read leaves the existing exchange list as-is; caller UI isn't gated on this.
     const result = await apiGet('/api/exchanges')
-    if (result.ok) setExchanges(result.data.exchanges || [])
+    if (result.ok) setExchanges((result.data.exchanges || []).filter(fund => fund.name === 'coinbase'))
   }
 
   // Per-fund key used in snapshotMap. The /api/exchanges response now returns
@@ -108,7 +129,7 @@ function Overview() {
       const res = await apiGet('/api/exchanges', { signal: controller.signal })
       if (loadOwnerRef.current !== loadId) return
       if (!res.ok) throw new Error(`Exchange list request failed (HTTP ${res.status})`)
-      const exchangeList = res.data.exchanges || []
+      const exchangeList = (res.data.exchanges || []).filter(fund => fund.name === 'coinbase')
       setExchanges(exchangeList)
       setExchangesError(null)
 
@@ -365,6 +386,8 @@ function Overview() {
   })
 
   // Aggregate summary
+  const hiddenCards = cards.filter(card => canHideFund(card) && hiddenFunds.includes(card.key))
+  const hiddenKeys = new Set(hiddenCards.map(card => card.key))
   const availableCards = cards.filter(c => !c.statusUnavailable && !c.stale)
   const unavailableCount = cards.length - availableCards.length
   const totals = availableCards.reduce((acc, c) => ({
@@ -424,7 +447,7 @@ function Overview() {
     <div>
       {/* Header with Add Fund button */}
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-xl font-bold text-white">Funds</h1>
+        <div><h1 className="text-xl font-bold text-white">Funds</h1><p className="mt-1 text-xs text-gray-400">Coinbase only. Dry-run figures are simulated, not exchange balances.</p></div>
         <Button
           onClick={() => setAddFundOpen(true)}
           variant="primary" size="compact" className="font-medium"
@@ -512,9 +535,18 @@ function Overview() {
         <div className="text-sm text-amber-300 mb-4" role="status">{unavailableCount} {unavailableCount === 1 ? 'fund' : 'funds'} unavailable; excluded from totals.</div>
       )}
 
+      {hiddenCards.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-gray-300">
+          <Button variant="secondary" size="compact" aria-expanded={showHiddenFunds} onClick={() => setShowHiddenFunds(value => !value)}>
+            {showHiddenFunds ? 'Collapse hidden funds' : 'Show hidden funds'} ({hiddenCards.length})
+          </Button>
+          <span>Hidden on this browser only. Still included in totals.</span>
+        </div>
+      )}
+
       {/* Active fund cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {cards.filter(c => c.lifecycle !== 'closed').map(card => {
+        {cards.filter(c => c.lifecycle !== 'closed' && (showHiddenFunds || !hiddenKeys.has(c.key))).map(card => {
           if (card.statusUnavailable) {
             return (
               <div key={`${card.exchange}-${card.pair}`} className="bg-gray-800 rounded-lg border border-amber-700 p-4">
@@ -562,6 +594,14 @@ function Overview() {
                 </div>
               </Link>
 
+              {canHideFund(card) && (
+                <div className="mb-3 flex justify-end">
+                  <Button size="compact" variant="quiet" onClick={() => setFundHidden(card.key, !hiddenKeys.has(card.key))}>
+                    {hiddenKeys.has(card.key) ? 'Unhide' : 'Hide'} {card.pair}
+                  </Button>
+                </div>
+              )}
+
               {/* Stale retry banner */}
               {card.stale && (
                 <div className="flex items-center justify-between bg-amber-950/40 border border-amber-700/50 rounded-sm px-2.5 py-1.5 mb-3 text-xs text-amber-200">
@@ -582,17 +622,9 @@ function Overview() {
                 )}
               </div>
 
-              {/* Celestial Visualization */}
-              {card.celestial?.enabled && card.celestial?.bodies?.length > 0 && (
-                <div className="pointer-events-none mb-3">
-                  <Suspense fallback={<div className="bg-gray-900 rounded-sm p-2 text-xs text-gray-400">Loading...</div>}>
-                    <CelestialVisualization
-                      celestial={card.celestial}
-                      currentPrice={card.lastPrice}
-                      maxUsdcDeployed={card.maxUsdcDeployed}
-                      baseCurrency={card.baseCurrency}
-                    />
-                  </Suspense>
+              {card.celestial?.bodies?.length > 0 && (
+                <div className="mb-3">
+                  <InvestmentGarden celestial={card.celestial} currentPrice={card.lastPrice} quoteCurrency={card.quoteCurrency} isDryRun={card.isDryRun} compact />
                 </div>
               )}
 
@@ -729,7 +761,7 @@ function Overview() {
 
       {cards.length === 0 && !exchangesError && (
         <div className="text-center text-gray-400 py-12">
-          No exchanges configured. Add an exchange to get started.
+          No Coinbase funds are configured.
         </div>
       )}
     </div>

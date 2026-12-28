@@ -1,5 +1,5 @@
 import Button from './ui/Button'
-import React, { useState, lazy, Suspense } from 'react'
+import React, { useState } from 'react'
 import { deriveDashboardStatus } from './regime/deriveDashboardStatus'
 import EmptyRegimeState from './regime/EmptyRegimeState'
 import AuthDeniedBanner from './regime/AuthDeniedBanner'
@@ -31,7 +31,7 @@ import useRegimeDashboardData from './regime/useRegimeDashboardData'
 import useDcaConversion from './regime/useDcaConversion'
 import useRegimeDashboardActions from './regime/useRegimeDashboardActions'
 
-const CelestialVisualization = lazy(() => import('./celestial/CelestialVisualization'))
+import InvestmentGarden from './InvestmentGarden'
 const EMPTY_BODIES = []
 
 function RegimeDashboard({ exchange = 'coinbase', pair }) {
@@ -133,18 +133,15 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
 
           {/* Middle Column: Position & Risk */}
           <div className="space-y-4">
-            {/* 3D Celestial Visualization */}
-            {status?.celestial?.enabled && (
-              <Suspense fallback={<div className="bg-gray-800 rounded-lg p-4 text-xs text-gray-400">Loading celestial system...</div>}>
-                <CelestialVisualization
-                  celestial={status.celestial}
-                  pendingOrders={pendingOrdersList}
-                  currentPrice={market.lastPrice}
-                  maxUsdcDeployed={config?.maxUsdcDeployed}
-                  baseCurrency={asset}
-                />
-              </Suspense>
-            )}
+            <InvestmentGarden
+              celestial={status.celestial}
+              currentPrice={market.lastPrice}
+              quoteCurrency={quoteCurrency}
+              isDryRun={isDryRun}
+              liveFills={liveFills}
+              dryRunFilled={dryRunState?.filledOrders}
+              fillsUnavailable={!isDryRun && fillsUnavailable}
+            />
 
             {/* Position */}
             <PositionCard

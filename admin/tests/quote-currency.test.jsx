@@ -46,7 +46,7 @@ it.each([['BTCUSD', 'USD'], ['BTC-USDC', 'USDC'], ['BTC_USDT', 'USDT']])('labels
 })
 
 it('keeps mixed-fund overview quote totals and card suffixes distinct', async () => {
-  const exchanges = ['BTCUSD', 'BTC-USDC', 'BTC_USDT'].map(pair => ({ name: 'gemini', pair, productId: pair }))
+  const exchanges = ['BTC-USD', 'BTC-USDC', 'BTC-USDT'].map(pair => ({ name: 'coinbase', pair, productId: pair }))
   vi.stubGlobal('fetch', vi.fn(async url => ({ ok: true, json: async () => url === '/api/exchanges'
     ? { exchanges }
     : { status: { position: { realizedPnL: 12, totalCostBasis: 100 }, market: { lastPrice: 100 }, apy: { estimatedDailyUsdc: 2, estimatedApy: 5 }, isRunning: true } }

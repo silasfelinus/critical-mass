@@ -27,7 +27,7 @@ const lazyRoute = vi.hoisted(() => {
   const ready = new Promise(done => { resolve = done })
   return { ready, resolve }
 })
-vi.mock('../src/components/NotificationsConfig', async () => {
+vi.mock('../src/components/GatewayAccess', async () => {
   await lazyRoute.ready
   return { default: () => <button>Destination settings</button> }
 })
@@ -94,10 +94,10 @@ it('hands mobile navigation focus to the committed loading landmark once, includ
   const toggle = screen.getByRole('button', { name: 'Toggle menu' })
   fireEvent.click(toggle)
   const mobile = screen.getAllByRole('navigation', { name: 'Sections' }).at(-1)
-  const link = within(mobile).getByRole('link', { name: 'Notifications' })
+  const link = within(mobile).getByRole('link', { name: 'Gateway' })
   link.focus()
   fireEvent.click(link)
-  expect(window.location.pathname).toBe('/notifications')
+  expect(window.location.pathname).toBe('/gateway')
   const main = screen.getByRole('main')
   expect(within(main).getByText('Loading...')).toBeTruthy()
   expect(document.activeElement).toBe(main)
@@ -110,7 +110,7 @@ it('hands mobile navigation focus to the committed loading landmark once, includ
   expect(document.activeElement).toBe(toggle)
 
   fireEvent.click(toggle)
-  const sameRoute = within(screen.getAllByRole('navigation', { name: 'Sections' }).at(-1)).getByRole('link', { name: 'Notifications' })
+  const sameRoute = within(screen.getAllByRole('navigation', { name: 'Sections' }).at(-1)).getByRole('link', { name: 'Gateway' })
   sameRoute.focus()
   fireEvent.click(sameRoute)
   expect(document.activeElement).toBe(main)
@@ -126,7 +126,7 @@ it('preserves modified links and does not focus main on ordinary links or browse
   render(<BrowserRouter><App /></BrowserRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Toggle menu' }))
   const mobile = screen.getAllByRole('navigation', { name: 'Sections' }).at(-1)
-  const link = within(mobile).getByRole('link', { name: 'Notifications' })
+  const link = within(mobile).getByRole('link', { name: 'Gateway' })
   link.focus()
   for (const modifier of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
     fireEvent.click(link, { [modifier]: true })
@@ -135,14 +135,30 @@ it('preserves modified links and does not focus main on ordinary links or browse
     expect(document.activeElement).toBe(link)
   }
   const desktop = screen.getAllByRole('navigation', { name: 'Sections' })[0]
-  const ordinary = within(desktop).getByRole('link', { name: 'Notifications' })
+  const ordinary = within(desktop).getByRole('link', { name: 'Gateway' })
   ordinary.focus()
   fireEvent.click(ordinary)
-  await waitFor(() => expect(window.location.pathname).toBe('/notifications'))
+  await waitFor(() => expect(window.location.pathname).toBe('/gateway'))
   expect(document.activeElement).toBe(ordinary)
   act(() => {
     window.history.replaceState({}, '', '/backups')
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
   expect(document.activeElement).toBe(ordinary)
+})
+
+
+it('redirects old settings links and retired tools without loading retired exchange APIs', async () => {
+  window.history.replaceState({}, '', '/gemini/BTCUSD/config')
+  render(<BrowserRouter><App /></BrowserRouter>)
+  await waitFor(() => expect(window.location.pathname).toBe('/'))
+  expect(screen.queryByRole('link', { name: 'Sentinel' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'AI Providers' })).toBeNull()
+  const desktop = screen.getByRole('navigation', { name: 'Sections' })
+  expect(within(desktop).queryByRole('link', { name: 'Backups' })).toBeNull()
+  fireEvent.click(within(desktop).getByRole('link', { name: 'Settings' }))
+  const settings = await screen.findByRole('navigation', { name: 'Settings pages' })
+  expect(within(settings).getByRole('link', { name: 'Backups' }).getAttribute('href')).toBe('/settings/backups')
+  expect(within(settings).getByRole('link', { name: 'Notifications' }).getAttribute('href')).toBe('/settings/notifications')
+  expect(fetch.mock.calls.some(([url]) => String(url).includes('/gemini/'))).toBe(false)
 })
