@@ -13,6 +13,7 @@ export function RegimeBasicsCard({ config, regimeConfig, quoteCurrency, baseCurr
         <FormInput label={`Fixed deployment limit (${quoteCurrency})`} hint="Independent ceiling on new purchases, even if the normal cap grows. 0 = off. Does not cancel existing orders." value={regimeConfig.fixedDeploymentLimit ?? 0} onChange={(v) => handleRegimeChange('fixedDeploymentLimit', v)} type="number" />
         <FormInput label="Max Drawdown %" hint="Pause new buys when fund equity (capital + realized + held coins at market) falls this % below its peak" value={regimeConfig.maxDrawdownPercent || 20} onChange={(v) => handleRegimeChange('maxDrawdownPercent', v)} type="number" />
         </div>
+        {exchange === 'coinbase' && <FormInput className="mt-3" label="Dedicated live pilot portfolio UUID" hint="Required for a fresh fixed-cap pilot coming from paper trading. Copy the portfolio ID (not an API key). Saving does not start the engine." value={regimeConfig.livePilotPortfolioId ?? ''} onChange={(v) => handleRegimeChange('livePilotPortfolioId', v.trim())} />}
         <p className="mt-2 text-xs text-gray-400">Deployment limits restrict new purchases; they do not guarantee a maximum loss or isolate an exchange portfolio.</p>
       </SectionCard>
       <SectionCard title="Orders & profit">
@@ -168,35 +169,33 @@ export function RegimeDetectionCard({ regimeConfig, handleRegimeChange }) {
 
 export function CelestialHierarchyCard({ regimeConfig, baseCurrency, handleRegimeChange }) {
   return (
-    <SectionCard title="Celestial Hierarchy" className="lg:col-span-2">
+    <SectionCard title="Investment Garden — position consolidation" className="lg:col-span-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3">
         <ToggleSwitch
-          label="Enable Celestial Bodies"
+          label="Enable position consolidation"
           checked={regimeConfig.celestialEnabled !== false}
           onChange={() => handleRegimeChange('celestialEnabled', !(regimeConfig.celestialEnabled !== false))}
         />
         {regimeConfig.celestialEnabled !== false && (
           <span className="text-xs text-cyan-400">
-            Buys become celestial bodies that consolidate and promote through tiers
+            Buys are grouped into positions that consolidate and advance through growth tiers
           </span>
         )}
       </div>
       {regimeConfig.celestialEnabled !== false && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <FormInput label="Max Celestial Bodies" hint="Max concurrent body TP orders (1-1000)" value={regimeConfig.maxCelestialBodies ?? 10} onChange={(v) => handleRegimeChange('maxCelestialBodies', Math.round(v))} type="number" />
+            <FormInput label="Max garden positions" hint="Max concurrent position TP orders (1-1000)" value={regimeConfig.maxCelestialBodies ?? 10} onChange={(v) => handleRegimeChange('maxCelestialBodies', Math.round(v))} type="number" />
             <FormInput label="Merge Proximity Scale" hint="How aggressively bodies merge (0.25=conservative, 1.0=default, 3.0=aggressive)" value={regimeConfig.mergeProximityScale ?? 1.0} onChange={(v) => handleRegimeChange('mergeProximityScale', Math.max(0.25, Math.min(3.0, Math.round(v * 100) / 100)))} type="number" />
           </div>
           <div className="mt-2 text-xs text-gray-400">
-            Each buy creates a celestial body. Bodies merge when TP prices are close, and promote to higher tiers as mass grows.
-            Tiers: {CELESTIAL_TIERS.map(t => `${t.emoji} ${t.label.toLowerCase()}`).join(' → ')}.
-            Higher tiers have wider TP targets and hold more {baseCurrency}.
+            Each buy creates or joins a position. Positions merge when TP prices are close and advance through growth tiers as cost basis grows.
+            Higher tiers have wider TP targets and scale retained {baseCurrency} when holdback is nonzero. A zero holdback stays zero at every tier.
           </div>
           <div className="mt-2 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-9 gap-1 text-xs text-center">
-            {CELESTIAL_TIERS.map(tier => (
+            {CELESTIAL_TIERS.map((tier, i) => (
               <div key={tier.name} className="bg-gray-800/50 rounded-sm p-1">
-                <div>{tier.emoji}</div>
-                <div className="text-gray-400">{tier.label}</div>
+                <div className="text-gray-400">Tier {i + 1}</div>
                 <div className="text-gray-400">{formatTierCapitalRange(tier, regimeConfig.maxUsdcDeployed || 10000)}</div>
               </div>
             ))}

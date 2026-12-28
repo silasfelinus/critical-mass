@@ -120,6 +120,7 @@ const normalizeFillInput = (fillData) => {
  * @param {string} [productId] - Product ID (e.g. 'BTC-USDC') used to derive base currency for logs
  * @param {string} [pair] - Pair name; defaults to the exchange's default pair (resolved when ledger is created)
  * @param {Object} [opts] - Options
+ * @param {boolean} [opts.transient=false] - In-memory only; paper mode must never read or write live fills.
  * @param {boolean} [opts.quiet=false] - Suppress the routine "Loaded N fills" /
  *   "Restored active cycle" info logs. Read-only gateway consumers that
  *   construct a throwaway ledger per HTTP request set this so they don't spam
@@ -369,6 +370,7 @@ const createFillLedger = (exchange, productId, pair, opts = {}) => {
   };
 
   const load = () => {
+    if (opts.transient) return false;
     const filePath = getFillLedgerPath(exchange, pair);
     // Reload-vs-cold-start signal. Either a prior successful load OR any
     // already-ingested fills means there is in-memory state worth
@@ -492,6 +494,7 @@ const createFillLedger = (exchange, productId, pair, opts = {}) => {
    * every retry tick without churning the ledger file.
    */
   const persist = (options = {}) => {
+    if (opts.transient) { dirtySinceLastPersist = false; return; }
     const { force = false } = options;
     const filePath = getFillLedgerPath(exchange, pair);
     if (!dirtySinceLastPersist) {

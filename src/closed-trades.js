@@ -65,9 +65,10 @@ const getClosedTradesPath = (exchange, pair) => {
  * Create closed trades ledger instance
  * @param {string} exchange
  * @param {string} [pair]
+ * @param {{transient?: boolean}} [opts] - Paper-only in-memory ledger.
  * @returns {Object}
  */
-const createClosedTrades = (exchange, pair) => {
+const createClosedTrades = (exchange, pair, opts = {}) => {
   const logger = createContextLogger({ exchange, pair });
   /** @type {ClosedTrade[]} */
   const trades = [];
@@ -75,6 +76,7 @@ const createClosedTrades = (exchange, pair) => {
   const dedupKeys = new Set();
 
   const load = () => {
+    if (opts.transient) return false;
     const filePath = getClosedTradesPath(exchange, pair);
     if (!fs.existsSync(filePath)) return false;
 
@@ -120,6 +122,7 @@ const createClosedTrades = (exchange, pair) => {
   };
 
   const persist = () => {
+    if (opts.transient) return;
     const filePath = getClosedTradesPath(exchange, pair);
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });

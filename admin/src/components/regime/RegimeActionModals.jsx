@@ -434,8 +434,8 @@ const RegimeActionModals = ({
           })()}
           <p className="text-gray-400 text-xs mb-4">
             {convertPreview.merge
-              ? 'This will create backup files and add celestial bodies to the existing regime position. Before starting the regime engine, cancel any remaining DCA sell orders on the exchange and confirm that they are no longer open.'
-              : 'This will disable the DCA engine, create backup files, and build regime state with celestial bodies for each open position. Before starting the regime engine, cancel any remaining DCA sell orders on the exchange and confirm that they are no longer open.'}
+              ? 'This will create backup files and add consolidated position groups to the existing regime position. Before starting the regime engine, cancel any remaining DCA sell orders on the exchange and confirm that they are no longer open.'
+              : 'This will disable the DCA engine, create backup files, and build regime state with consolidated groups for each open position. Before starting the regime engine, cancel any remaining DCA sell orders on the exchange and confirm that they are no longer open.'}
           </p>
           <div className="flex justify-end gap-3">
             <Button variant="cancel"
