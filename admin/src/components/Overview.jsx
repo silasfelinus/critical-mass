@@ -15,6 +15,19 @@ import { createFundStatusOwner, mergeRegimeStatus, nextRegimeStatusSeq } from '.
 
 import InvestmentGarden from './InvestmentGarden'
 
+const hiddenFundsKey = 'critical-mass:hidden-fund-cards:v1'
+const readHiddenFunds = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(hiddenFundsKey) || '[]')
+    return Array.isArray(stored) ? [...new Set(stored.filter(key => typeof key === 'string' && /^coinbase::[A-Z0-9]+-[A-Z0-9]+$/.test(key)))].slice(0, 200) : []
+  } catch {
+    return []
+  }
+}
+const canHideFund = card => card.status?.isRunning === false &&
+  !card.stale && !card.statusUnavailable && !card.engineDown &&
+  card.lifecycle !== 'draining' && card.lifecycle !== 'closed' && card.totalAssetQty === 0
+
 const getEngineStatus = (isRunning, isDryRun, lifecycle, engineDown) => {
   if (lifecycle === 'closed') {
     return { label: 'Closed', color: 'bg-gray-700', textColor: 'text-gray-400' }
@@ -41,6 +54,14 @@ function Overview() {
   const [exchangesError, setExchangesError] = useState(null)
   const [loading, setLoading] = useState(true)
   const [addFundOpen, setAddFundOpen] = useState(false)
+  const [hiddenFunds, setHiddenFunds] = useState(readHiddenFunds)
+  const [showHiddenFunds, setShowHiddenFunds] = useState(false)
+  const setFundHidden = (key, hidden) => setHiddenFunds(previous => hidden
+    ? [...new Set([...previous, key])].slice(-200)
+    : previous.filter(other => other !== key))
+  useEffect(() => {
+    try { localStorage.setItem(hiddenFundsKey, JSON.stringify(hiddenFunds)) } catch { /* this session still works */ }
+  }, [hiddenFunds])
   const loadOwnerRef = useRef(0)
   const abortControllerRef = useRef(null)
   const snapshotMapRef = useRef(snapshotMap)
@@ -365,6 +386,8 @@ function Overview() {
   })
 
   // Aggregate summary
+  const hiddenCards = cards.filter(card => canHideFund(card) && hiddenFunds.includes(card.key))
+  const hiddenKeys = new Set(hiddenCards.map(card => card.key))
   const availableCards = cards.filter(c => !c.statusUnavailable && !c.stale)
   const unavailableCount = cards.length - availableCards.length
   const totals = availableCards.reduce((acc, c) => ({
@@ -512,9 +535,18 @@ function Overview() {
         <div className="text-sm text-amber-300 mb-4" role="status">{unavailableCount} {unavailableCount === 1 ? 'fund' : 'funds'} unavailable; excluded from totals.</div>
       )}
 
+      {hiddenCards.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-gray-300">
+          <Button variant="secondary" size="compact" aria-expanded={showHiddenFunds} onClick={() => setShowHiddenFunds(value => !value)}>
+            {showHiddenFunds ? 'Collapse hidden funds' : 'Show hidden funds'} ({hiddenCards.length})
+          </Button>
+          <span>Hidden on this browser only. Still included in totals.</span>
+        </div>
+      )}
+
       {/* Active fund cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {cards.filter(c => c.lifecycle !== 'closed').map(card => {
+        {cards.filter(c => c.lifecycle !== 'closed' && (showHiddenFunds || !hiddenKeys.has(c.key))).map(card => {
           if (card.statusUnavailable) {
             return (
               <div key={`${card.exchange}-${card.pair}`} className="bg-gray-800 rounded-lg border border-amber-700 p-4">
@@ -561,6 +593,14 @@ function Overview() {
                   </span>
                 </div>
               </Link>
+
+              {canHideFund(card) && (
+                <div className="mb-3 flex justify-end">
+                  <Button size="compact" variant="quiet" onClick={() => setFundHidden(card.key, !hiddenKeys.has(card.key))}>
+                    {hiddenKeys.has(card.key) ? 'Unhide' : 'Hide'} {card.pair}
+                  </Button>
+                </div>
+              )}
 
               {/* Stale retry banner */}
               {card.stale && (

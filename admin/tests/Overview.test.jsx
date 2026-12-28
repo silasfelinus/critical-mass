@@ -512,3 +512,39 @@ describe('Overview status freshness and silent engine expiration', () => {
     expect(screen.getByText('1 fund unavailable; excluded from totals.')).toBeTruthy()
   })
 })
+
+
+it('hides a stopped empty fund locally, restores on reload, and never hides it once running', async () => {
+  const key = 'critical-mass:hidden-fund-cards:v1'
+  localStorage.removeItem(key)
+  let running = false
+  fetch.mockImplementation(async url => ({
+    ok: true,
+    json: async () => url === '/api/exchanges'
+      ? { exchanges: [{ name: 'coinbase', pair: 'BTC-USD' }] }
+      : { status: { ...status(0, 0), isRunning: running, position: { totalAsset: 0 } } },
+  }))
+  try {
+    let view = render(<Overview />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide BTC-USD' }))
+    expect(screen.queryByText('BTC-USD')).toBeNull()
+    expect(fetch.mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true)
+    expect(JSON.parse(localStorage.getItem(key))).toEqual(['coinbase::BTC-USD'])
+    view.unmount()
+    view = render(<Overview />)
+    const restore = await screen.findByRole('button', { name: 'Show hidden funds (1)' })
+    expect(screen.queryByText('BTC-USD')).toBeNull()
+    fireEvent.click(restore)
+    fireEvent.click(screen.getByRole('button', { name: 'Unhide BTC-USD' }))
+    expect(screen.getByText('BTC-USD')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide BTC-USD' }))
+    view.unmount()
+    running = true
+    render(<Overview />)
+    await screen.findByText('BTC-USD')
+    expect(screen.queryByRole('button', { name: 'Hide BTC-USD' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Show hidden funds/ })).toBeNull()
+  } finally {
+    localStorage.removeItem(key)
+  }
+})
