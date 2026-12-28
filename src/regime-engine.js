@@ -256,8 +256,9 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
   let adapter = getAdapter(exchange);
 
   // Create all component instances
-  const fillLedger = createFillLedger(exchange, productId, pair);
-  const closedTrades = createClosedTrades(exchange, pair);
+  // Paper fills are authoritative in the dry-run executor snapshot, not the live ledger.
+  const fillLedger = createFillLedger(exchange, productId, pair, { transient: isDryRun });
+  const closedTrades = createClosedTrades(exchange, pair, { transient: isDryRun });
 
   /**
    * Identity fields for a closed trade, derived from the SELL's own fills.
@@ -5615,7 +5616,9 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     // Holdback floor: TP% must generate enough profit for at least 1 satoshi holdback
     // Only applied when achievable within the tier's effective max TP —
     // tiny bodies that can't produce 1 sat holdback at a reasonable price just get normal TP
-    const holdbackFloorPct = (0.00000001 * body.avgPrice) / (body.assetQty * holdbackRatio) * 100;
+    const holdbackFloorPct = holdbackRatio > 0
+      ? (0.00000001 * body.avgPrice) / (body.assetQty * holdbackRatio) * 100
+      : 0;
     const effectiveMax = config.tpMaxPercent * (tierCfg.tpMaxScale || 1);
 
     const minTpPct = holdbackFloorPct <= effectiveMax
@@ -5656,7 +5659,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
     for (let bump = 0; bump < 10; bump++) {
       const estSellProceeds = sellQty * tpPrice * (1 - feeRatePerSide);
       const estPnl = estSellProceeds - body.costBasis;
-      if (estPnl >= 0.01 && holdbackQty >= 0.00000001) break;
+      if (estPnl >= 0.01 && (holdbackRatio === 0 || holdbackQty >= 0.00000001)) break;
       finalTpPct += 0.01;
       tpPrice = roundPrice(body.avgPrice * (1 + finalTpPct / 100), priceIncrement);
       ({ sellQty, holdbackQty } = positionSizer.calculateTakeProfitSize(
@@ -7755,6 +7758,7 @@ const createRegimeEngine = (exchange, pairOrExchangeConfig, exchangeConfigOrCall
       setDustWaitLoggedQtyForTest: (bodyId, qty) => dustWaitLoggedQty.set(bodyId, qty),
       mergeBody: _mergeBodyImpl,
       handleOrderFill,
+      placeBodyTp,
       handlePolledFill: (orderId, status) => liveCallbacks.onFillDetected(orderId, status),
       handleWsOrderUpdate: (data) => onWsOrderUpdate(data),
       handleEntryCancelled,

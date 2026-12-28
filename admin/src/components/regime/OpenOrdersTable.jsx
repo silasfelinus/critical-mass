@@ -2,7 +2,7 @@ import Button from '../ui/Button'
 import React, { useId, useMemo, useState } from 'react'
 import { buildOpenOrderRelationIndex, deriveOpenOrderRows } from '../../utils/openOrderRelations.mjs'
 import { DEFAULT_FEE_RATE_PER_SIDE } from '../../utils/openOrderEstimates.mjs'
-import { TIERS as CELESTIAL_TIERS, formatTierTooltip } from '../../../../shared/celestial-tiers.mjs'
+import { TIERS as CELESTIAL_TIERS, formatTierPctRange } from '../../../../shared/celestial-tiers.mjs'
 import { getPriceDecimals, formatCurrency } from '../charts/chartUtils'
 import { formatDuration, formatTimestamp } from './regimeFormat'
 import { pnlColorClass, signedPrefix } from '../../utils/pnlFormat.mjs'
@@ -172,9 +172,9 @@ function OpenOrdersTable({
                       };
                       if (tier && tierStyles[tier]) {
                         const s = tierStyles[tier];
-                        const tierDef = CELESTIAL_TIERS.find(t => t.name === tier);
-                        const emoji = order.tierEmoji || bodyInfo?.emoji || '🛰️';
-                        return <span className={`px-1.5 py-0.5 rounded-sm text-xs ${s.bg} ${s.text}`} title={formatTierTooltip(tierDef)}>{emoji}</span>;
+                        const tierIndex = CELESTIAL_TIERS.findIndex(t => t.name === tier);
+                        const tierDef = CELESTIAL_TIERS[tierIndex];
+                        return <span className={`px-1.5 py-0.5 rounded-sm text-xs ${s.bg} ${s.text}`} title={tierDef ? `Growth tier ${tierIndex + 1} — ${formatTierPctRange(tierDef)} of max deployed capital` : 'Position take-profit'}>{tierDef ? `T${tierIndex + 1}` : 'TP'}</span>;
                       }
                       return <span className="px-1.5 py-0.5 rounded-sm text-xs bg-cyan-900/50 text-cyan-400" title="Take-profit sell order">TP</span>;
                     })()}

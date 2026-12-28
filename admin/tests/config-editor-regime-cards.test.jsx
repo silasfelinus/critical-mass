@@ -62,7 +62,7 @@ it('keeps macro, celestial and TP auto-management conditional fields and save va
   expect(screen.queryByLabelText('Evaluation Cycles')).toBeNull()
   expect(screen.queryByText(/Higher tiers have wider TP targets/)).toBeNull()
   fireEvent.click(screen.getByRole('switch', { name: 'Enable Macro Regime' }))
-  fireEvent.click(screen.getByRole('switch', { name: 'Enable Celestial Bodies' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Enable position consolidation' }))
   fireEvent.click(screen.getByRole('switch', { name: 'Enable Auto-Management' }))
   expect(screen.getByLabelText('Update Interval (ms)')).toBeTruthy()
   expect(screen.getByLabelText('Evaluation Cycles')).toBeTruthy()
@@ -177,4 +177,11 @@ it('shows essential controls first and keeps advanced settings collapsed with no
   fireEvent.click(toggle)
   expect(screen.getByLabelText('k Factor (ATR mult)').value).toBe('0.9')
   await save({ regime: { kFactor: 0.9 } })
+})
+
+
+it('saves the explicit dedicated portfolio UUID without changing trading mode', async () => {
+  setup({ livePilotPortfolioId: '', holdbackRatio: 0 });
+  fireEvent.change(screen.getByLabelText('Dedicated live pilot portfolio UUID'), { target: { value: '11111111-1111-4111-8111-111111111111' } });
+  await save({ regime: { livePilotPortfolioId: '11111111-1111-4111-8111-111111111111' } });
 })

@@ -34,7 +34,7 @@ export default function EntryStatusCard({ healthMode, regimeMode, celestial, mac
             <div className="flex items-center gap-1">
               <span className={`w-1.5 h-1.5 rounded-full ${celestial?.enabled ? 'bg-purple-400' : 'bg-gray-600'}`} />
               <span className="text-xs text-gray-400">
-                {celestial?.enabled ? (celestial.tierSummary || `${celestial.bodiesActive || 0}/${maxCelestialBodies || 10}`) : 'Off'}
+                {celestial?.enabled ? `Garden ${celestial.bodiesActive || 0}/${maxCelestialBodies || 10}` : 'Off'}
               </span>
             </div>
             {macroEnabled && macro && (

@@ -167,7 +167,7 @@ const createPositionSizer = (exchange, config) => {
     // the TP price isn't high enough (caller should raise minTpPct)
     const MIN_HOLDBACK = 0.00000001; // 1 satoshi
     const rawHoldback = profitToHoldAsBtcValue / sellPrice;
-    const holdbackQty = Math.max(roundAsset(rawHoldback), MIN_HOLDBACK);
+    const holdbackQty = holdbackRatio === 0 ? 0 : Math.max(roundAsset(rawHoldback), MIN_HOLDBACK);
     const sellQty = roundAsset(totalAsset - holdbackQty);
 
     // Calculate actual profit split
