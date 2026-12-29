@@ -106,10 +106,10 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
             celestial={status.celestial}
             currentPrice={market.lastPrice}
             quoteCurrency={quoteCurrency}
-            isDryRun={isDryRun}
+            isDryRun={status.isDryRun}
             liveFills={liveFills}
             dryRunFilled={dryRunState?.filledOrders}
-            fillsUnavailable={!isDryRun && fillsUnavailable}
+            fillsUnavailable={status.isDryRun === false && fillsUnavailable}
           />
           <details className="rounded-lg border border-gray-700 bg-gray-800/60">
             <summary className="min-h-11 cursor-pointer px-4 py-3 font-medium">Position, charts &amp; strategy</summary>

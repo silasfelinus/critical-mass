@@ -12,8 +12,8 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
   useEffect(() => { pick.current = onPick }, [onPick])
   useEffect(() => { latestPicked.current = picked; highlight.current?.(picked) }, [picked])
   // Keep unchanged polling snapshots from rebuilding WebGL resources.
-  const shape = JSON.stringify(plots.map(({ key, size, progress, palette, harvested, pnl, hasTarget }) =>
-    ({ key, size, progress: progress == null ? progress : Math.round(progress * 100) / 100, palette, harvested, pnl, hasTarget })))
+  const shape = JSON.stringify(plots.map(({ key, size, progress, palette, harvested, pnl, hasTarget, health, tier, position, purchaseCount, coveringOrder }) =>
+    ({ key, size, progress: progress == null ? progress : Math.round(progress * 100) / 100, palette, harvested, pnl, hasTarget, health: health == null ? null : Math.sign(health), tier, position, purchaseCount, coveringOrder })))
 
   useEffect(() => {
     // Keep numbers and selection usable in the HTML view without WebGL.
@@ -82,28 +82,32 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
       bed.position.set((i % columns - (Math.min(columns, shapes.length - Math.floor(i / columns) * columns) - 1) / 2) * spacing,
         0, (Math.floor(i / columns) - (rows - 1) / 2) * spacing)
       scene.add(bed)
-      const base = mesh(bed, round, soil, 0, -.08, 0, .95, .34, .95)
-      const edge = mesh(bed, ring, plot.key === latestPicked.current ? activeRim : rim, 0, .10, 0, .91, .91, .91)
+      const radius = plot.harvested ? .82 : plot.size == null ? .65 : .44 + .51 * Math.sqrt(plot.size)
+      const base = mesh(bed, round, soil, 0, -.08, 0, radius, .34, radius)
+      const edge = mesh(bed, ring, plot.key === latestPicked.current ? activeRim : rim, 0, .10, 0, radius * .96, radius * .96, radius * .96)
       edge.rotation.x = Math.PI / 2
       edges.set(plot.key, edge)
       base.userData.plot = plot.key
       hit.push(base)
       const height = plot.harvested ? .46 + 1.32 * plot.size : .25 + 1.55 * (plot.progress ?? .08)
-      const tone = plot.harvested && plot.pnl == null ? unknown : plot.pnl < 0 ? wilt : glass[plot.palette]
-      const breadth = plot.harvested ? .63 + plot.size * .4 : .56 + plot.size * .53
+      const loss = plot.harvested ? plot.pnl < 0 : plot.health < 0
+      const healthUnknown = plot.harvested ? plot.pnl == null : plot.health == null
+      const tone = healthUnknown ? unknown : loss ? wilt : glass[plot.palette]
+      const breadth = plot.harvested ? .63 + plot.size * .4 : .56 + (plot.size ?? .2) * .53
       mesh(bed, round, stem, 0, .11 + height * .46, 0, .055, height, .055)
-      for (let j = 0; j < 5; j++) {
+      const branches = plot.harvested ? 5 : 3 + (plot.tier ?? 1)
+      for (let j = 0; j < branches; j++) {
         const theta = j * 2.399 + i
         const leaf = new THREE.Group()
-        leaf.position.set(0, .12 + height * (.22 + .14 * j), 0)
+        leaf.position.set(0, .12 + height * (.18 + .62 * j / Math.max(1, branches - 1)), 0)
         leaf.rotation.y = theta
         bed.add(leaf)
         const blade = mesh(leaf, sphere, j % 2 === 0 ? tone : stem, .22 * breadth, 0, 0, .29 * breadth, .049, .105 * breadth)
-        blade.rotation.z = (plot.pnl < 0 ? -.53 : .42)
+        blade.rotation.z = (loss ? -.53 : .42)
       }
       const blossom = new THREE.Group()
       blossom.position.y = .14 + height
-      if (plot.pnl < 0) blossom.rotation.z = .65
+      if (loss) blossom.rotation.z = .65
       bed.add(blossom)
       blossom.scale.setScalar(breadth * (plot.harvested || plot.progress >= .25 ? 1 : .62))
       for (let j = 0; j < 7; j++) {
@@ -112,10 +116,18 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
         petal.rotation.y = -angle
         petal.rotation.z = .21
       }
-      mesh(blossom, crystal, plot.pnl < 0 ? wilt : activeRim, 0, .12, 0, .12, .19, .12)
+      mesh(blossom, crystal, loss ? wilt : activeRim, 0, .12, 0, .12, .19, .12)
+      // Root gems depict historical constituent purchases, never separate orders.
+      if (plot.position) {
+        const count = Math.min(plot.purchaseCount, 24)
+        for (let j = 0; j < count; j++) {
+          const angle = j * Math.PI * 2 / count
+          mesh(bed, crystal, glass[plot.palette], radius * .72 * Math.cos(angle), .13, radius * .72 * Math.sin(angle), .065, .075, .065)
+        }
+      }
       if (!plot.harvested && plot.hasTarget) {
-        mesh(bed, round, goal, -.69, .96, -.40, .024, 1.75, .024)
-        mesh(bed, crystal, goal, -.69, 1.84, -.40, .09, .10, .09)
+        mesh(bed, round, goal, -radius * .78, .96, -radius * .48, .024, 1.75, .024)
+        mesh(bed, crystal, plot.coveringOrder ? goal : unknown, -radius * .78, 1.84, -radius * .48, .09, .10, .09)
       }
       bed.traverse(o => {
         if (o.isMesh) { o.userData.plot = plot.key; if (o !== base) hit.push(o) }
