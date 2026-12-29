@@ -760,23 +760,17 @@ function AppContent() {
         {urlExchange && !isOverview && !isSettings && !isUpDown && !isGateway && (
           <nav aria-label="Fund views" className="bg-gray-800 border-b border-gray-700">
             <div className="max-w-[95%] xl:max-w-[1400px] 2xl:max-w-[1800px] 3xl:max-w-[2000px] mx-auto px-4 2xl:px-6">
-              <div className="flex flex-col gap-1 py-1">
-                <div className="order-2 flex flex-wrap items-center gap-x-1">
-                  <Link to="/" className="inline-flex items-center min-h-11 px-3 text-sm font-medium text-gray-300 hover:text-white">All funds</Link>
-                  {!fundsUnavailable && tabs.map(tab => (
-                    <Link
-                      key={tab.path}
-                      to={buildPath(tab.path)}
-                      aria-current={isActiveTab(tab.path) ? 'page' : undefined}
-                      className={`inline-flex items-center min-h-11 px-3 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
-                        isActiveTab(tab.path)
-                          ? 'text-white border-b-2 border-blue-500'
-                          : 'text-gray-400 hover:text-white'
-                      }`}
-                    >
-                      {tab.name}
-                    </Link>
-                  ))}
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <div className="order-2 flex flex-wrap items-center gap-x-2">
+                  <Link to="/" className="inline-flex items-center min-h-11 px-2 text-sm font-medium text-gray-300 hover:text-white">All funds</Link>
+                  {!fundsUnavailable && <label className="flex items-center gap-2 text-sm text-gray-300">
+                    View
+                    <select aria-label="Fund page" value={tabs.find(tab => isActiveTab(tab.path))?.path ?? ''}
+                      className="min-h-11 rounded-md border border-gray-600 bg-gray-900 px-2 text-white"
+                      onChange={event => navigate(buildPath(event.target.value))}>
+                      {tabs.map(tab => <option key={tab.path} value={tab.path}>{tab.name}</option>)}
+                    </select>
+                  </label>}
                 </div>
                 <div className="order-1 flex flex-wrap items-center gap-2 md:gap-3 min-w-0 max-w-full py-1.5">
                   {fundsUnavailable ? (

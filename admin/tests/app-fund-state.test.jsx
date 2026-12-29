@@ -139,20 +139,20 @@ it('keeps fund-view navigation reachable beside the populated running dry-run co
   })
   mount()
   const tabs = await screen.findByRole('navigation', { name: 'Fund views' })
-  for (const label of ['Dashboard', 'Cost Basis', 'Transactions', 'Charts', 'Config', 'API Keys', 'Logs']) {
-    expect(screen.getByRole('link', { name: label })).toBeTruthy()
-  }
+  const menu = screen.getByRole('combobox', { name: 'Fund page' })
+  expect(Array.from(menu.options, option => option.textContent)).toEqual(['Dashboard', 'Cost Basis', 'Transactions', 'Charts', 'Config', 'API Keys', 'Logs'])
+  expect(screen.getByRole('link', { name: 'All funds' })).toBeTruthy()
   expect(screen.getByText('DRY-RUN')).toBeTruthy()
   expect(screen.getByText('Running')).toBeTruthy()
   expect(screen.getByText('WS connected')).toBeTruthy()
   for (const label of ['Reset', 'Close Fund', 'Stop']) {
     expect(screen.getByRole('button', { name: label, exact: true })).toBeTruthy()
   }
-  expect(tabs.querySelectorAll('a')).toHaveLength(8)
+  expect(tabs.querySelectorAll('a')).toHaveLength(1)
   expect(screen.queryByRole('link', { name: 'K8 Wildlife' })).toBeNull()
 
-  for (const [label, route] of [['Config', 'config'], ['Charts', 'charts'], ['Logs', 'logs']]) {
-    fireEvent.click(screen.getByRole('link', { name: label }))
+  for (const route of ['config', 'charts', 'logs']) {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Fund page' }), { target: { value: '/' + route } })
     await waitFor(() => expect(window.location.pathname).toBe(`/coinbase/BTC-USDC/${route}`))
     expect(screen.getByRole('navigation', { name: 'Fund views' })).toBeTruthy()
   }

@@ -4,7 +4,7 @@ import { Link, useNavigate } from '../lib/router'
 import { ExternalLink } from './icons'
 import { useMultiRegimeStatuses } from '../hooks/useTradeEvents'
 import { getBaseCurrency, getQuoteCurrency } from '../App'
-import { formatCurrency, formatPrice, formatAsset } from './charts/chartUtils'
+import { formatCurrency, formatAsset } from './charts/chartUtils'
 import AddFundModal from './AddFundModal'
 import ClosedFundCard from './ClosedFundCard'
 import { EXCHANGE_ICONS, EXCHANGE_COLORS } from './exchangeStyles'
@@ -13,7 +13,7 @@ import { apiGet } from '../utils/apiClient'
 import { pnlColorClass, signedPrefix } from '../utils/pnlFormat.mjs'
 import { createFundStatusOwner, mergeRegimeStatus, nextRegimeStatusSeq } from '../utils/regimeStatusSnapshot.mjs'
 
-import InvestmentGarden from './InvestmentGarden'
+import FundPricePair from './FundPricePair'
 
 const hiddenFundsKey = 'critical-mass:hidden-fund-cards:v1'
 const readHiddenFunds = () => {
@@ -355,6 +355,7 @@ function Overview() {
       healthMode,
       regimeMode,
       lastPrice,
+      avgCostBasis: position?.avgCostBasis,
       totalAssetQty,
       totalCostBasis,
       availableCapital,
@@ -622,20 +623,12 @@ function Overview() {
                 )}
               </div>
 
-              {card.celestial?.bodies?.length > 0 && (
-                <div className="mb-3">
-                  <InvestmentGarden celestial={card.celestial} currentPrice={card.lastPrice} quoteCurrency={card.quoteCurrency} isDryRun={card.isDryRun} compact />
-                </div>
-              )}
-
-              {/* Live price */}
-              <div className="mb-3">
-                <div className="text-xs text-gray-400 mb-0.5">Price</div>
-                <div className="text-lg font-bold font-mono text-white">
-                  {card.lastPrice ? formatPrice(card.lastPrice) : '-'}
-                </div>
-              </div>
-
+              <FundPricePair price={card.lastPrice} average={card.avgCostBasis} quote={card.quoteCurrency} />
+              {card.celestial?.bodies?.length > 0 && <Link
+                to={`/${card.exchange}/${card.pair}`}
+                className="mb-3 inline-flex min-h-11 items-center rounded-md border border-emerald-800 bg-emerald-950/40 px-3 text-sm text-emerald-200">
+                Open garden
+              </Link>}
               {/* Position info */}
               <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm mb-3 min-w-0">
                 <div className="min-w-0">

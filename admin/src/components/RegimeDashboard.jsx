@@ -32,6 +32,7 @@ import useDcaConversion from './regime/useDcaConversion'
 import useRegimeDashboardActions from './regime/useRegimeDashboardActions'
 
 import InvestmentGarden from './InvestmentGarden'
+import FundPricePair from './FundPricePair'
 const EMPTY_BODIES = []
 
 function RegimeDashboard({ exchange = 'coinbase', pair }) {
@@ -72,7 +73,7 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
   } = deriveDashboardStatus(status, config)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Error display */}
       {error && (
         <div role="alert" className="p-3 bg-red-900/50 border border-red-700 rounded-sm text-red-200 text-sm">
@@ -97,6 +98,22 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
         <EmptyRegimeState isDryRun={isDryRun} dcaState={dcaState} dcaStateError={dcaStateError} retryDcaState={retryDcaState} handlePreviewConvert={handlePreviewConvert} />
       ) : status ? (
         <>
+          {risk.isDrawdownPaused &&
+            <RiskLimitsPanel quoteCurrency={quoteCurrency} risk={risk} position={riskPosition} config={riskConfig} committedUsdc={status?.ladder?.committedUsdc} asset={asset} setDrawdownResumeConfirm={setDrawdownResumeConfirm} />}
+          <PlacementIntentsPanel placementIntents={placementIntents} asset={asset} exchange={exchange} pairQuery={pairQuery} addToast={addToast} fetchStatus={fetchStatus} fetchFills={fetchFills} />
+          <FundPricePair asset={asset} price={market.lastPrice} average={position.avgCostBasis} quote={quoteCurrency} />
+          <InvestmentGarden
+            celestial={status.celestial}
+            currentPrice={market.lastPrice}
+            quoteCurrency={quoteCurrency}
+            isDryRun={isDryRun}
+            liveFills={liveFills}
+            dryRunFilled={dryRunState?.filledOrders}
+            fillsUnavailable={!isDryRun && fillsUnavailable}
+          />
+          <details className="rounded-lg border border-gray-700 bg-gray-800/60">
+            <summary className="min-h-11 cursor-pointer px-4 py-3 font-medium">Position, charts &amp; strategy</summary>
+            <div className="space-y-3 px-3 pb-3">
           {/* Live Status Bar */}
           <LiveStatusBar asset={asset} market={market} position={position} config={config}
             prevPrice={prevPriceRef.current} health={health} regime={regime} celestial={status?.celestial}
@@ -128,21 +145,11 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
             <OptimalTpAnalysis isDryRun={isDryRun} optimalTpAnalytics={dryRunState?.optimalTpAnalytics} tpMinPercent={config?.tpMinPercent} tpMaxPercent={config?.tpMaxPercent} />
 
             {/* Risk Limits */}
-            <RiskLimitsPanel quoteCurrency={quoteCurrency} risk={risk} position={riskPosition} config={riskConfig} committedUsdc={status?.ladder?.committedUsdc} asset={asset} setDrawdownResumeConfirm={setDrawdownResumeConfirm} />
+            {!risk.isDrawdownPaused && <RiskLimitsPanel quoteCurrency={quoteCurrency} risk={risk} position={riskPosition} config={riskConfig} committedUsdc={status?.ladder?.committedUsdc} asset={asset} setDrawdownResumeConfirm={setDrawdownResumeConfirm} />}
           </div>
 
           {/* Middle Column: Position & Risk */}
           <div className="space-y-4">
-            <InvestmentGarden
-              celestial={status.celestial}
-              currentPrice={market.lastPrice}
-              quoteCurrency={quoteCurrency}
-              isDryRun={isDryRun}
-              liveFills={liveFills}
-              dryRunFilled={dryRunState?.filledOrders}
-              fillsUnavailable={!isDryRun && fillsUnavailable}
-            />
-
             {/* Position */}
             <PositionCard
               position={position}
@@ -198,7 +205,11 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
           </div>
         </div>
 
-        {/* Orders Section - Stacked vertically */}
+            </div>
+          </details>
+
+          <details className="rounded-lg border border-gray-700 bg-gray-800/60">
+            <summary className="min-h-11 cursor-pointer px-4 py-3 font-medium">Open orders ({pendingOrdersList.length})</summary>
         <div className="space-y-4">
           {/* Open Orders */}
           <div className="bg-gray-800 rounded-lg p-4">
@@ -268,14 +279,14 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
             />
           </div>
 
-          {/* Unresolved placement intents — while any exist the fund refuses new placements */}
-          <PlacementIntentsPanel placementIntents={placementIntents} asset={asset} exchange={exchange} pairQuery={pairQuery} addToast={addToast} fetchStatus={fetchStatus} fetchFills={fetchFills} />
-
         </div>
+        </details>
         </>
       ) : null}
 
-      <FilledOrdersSection
+      <details className="rounded-lg border border-gray-700 bg-gray-800/60">
+        <summary className="min-h-11 cursor-pointer px-4 py-3 font-medium">Filled orders</summary>
+        <FilledOrdersSection
         fillsUnavailable={fillsUnavailable}
         retry={retry}
         liveFills={liveFills}
@@ -286,6 +297,8 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
         market={market}
         asset={asset}
       />
+
+      </details>
 
       {/* Operational confirmation modals */}
       <RegimeActionModals
