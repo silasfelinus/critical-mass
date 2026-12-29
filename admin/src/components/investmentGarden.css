@@ -22,7 +22,7 @@
 .alien-garden button:disabled { opacity: .45; }
 .alien-garden :is(button, select):focus-visible { outline: 2px solid #ffe1a3; outline-offset: 3px; }
 .garden-viewport, .garden-fallback {
-  height: clamp(260px, 55vh, 620px); margin: .45rem 0; overflow: hidden;
+  height: clamp(260px, min(46vw, 47vh), 510px); margin: .45rem 0; overflow: hidden;
   background: radial-gradient(ellipse at 50% 67%, #70518346 0, transparent 61%);
 }
 .garden-viewport canvas { width: 100%; height: 100%; display: block; }
@@ -46,3 +46,4 @@
 .garden-camera { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; margin-bottom: .6rem; }
 .garden-camera button { min-width: 44px; }
 .garden-kicker { text-transform: uppercase; }
+

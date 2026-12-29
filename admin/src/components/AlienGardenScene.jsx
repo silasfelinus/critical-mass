@@ -177,6 +177,46 @@ export default function AlienGardenScene({ plots, picked, onPick, asset }) {
         if (o.isMesh) { o.userData.plot = plot.key; if (o !== base) hit.push(o) }
       })
     })
+    // Cache world-space corners of the actual decorative and plot meshes.
+    // Fit their projected bounds, not an arbitrary world-size viewport.
+    scene.updateMatrixWorld(true)
+    const corners = []
+    scene.traverse(object => {
+      if (!object.isMesh) return
+      const geometry = object.geometry
+      // The broad cylindrical platform has no geometry at its box corners.
+      // Use its real vertices so the visible garden gets the available space.
+      if (object.scale.x > 2 || object.scale.z > 2) {
+        const positions = geometry.attributes.position
+        for (let i = 0; i < positions.count; i++) {
+          corners.push(new THREE.Vector3().fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld))
+        }
+        return
+      }
+      if (!geometry.boundingBox) geometry.computeBoundingBox()
+      const { min, max } = geometry.boundingBox
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+        corners.push(new THREE.Vector3(x, y, z).applyMatrix4(object.matrixWorld))
+      }
+    })
+    const projected = new THREE.Vector3()
+    const fit = () => {
+      const w = host.clientWidth, h = host.clientHeight
+      if (!w || !h) return
+      camera.updateMatrixWorld(true)
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+      for (const corner of corners) {
+        projected.copy(corner).applyMatrix4(camera.matrixWorldInverse)
+        minX = Math.min(minX, projected.x); maxX = Math.max(maxX, projected.x)
+        minY = Math.min(minY, projected.y); maxY = Math.max(maxY, projected.y)
+      }
+      const a = w / h
+      const halfHeight = Math.max((maxY - minY) / 2, (maxX - minX) / (2 * a)) * 1.08
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
+      camera.left = cx - halfHeight * a; camera.right = cx + halfHeight * a
+      camera.top = cy + halfHeight; camera.bottom = cy - halfHeight
+      camera.updateProjectionMatrix()
+    }
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enablePan = false
     controls.enableDamping = false
@@ -200,6 +240,7 @@ export default function AlienGardenScene({ plots, picked, onPick, asset }) {
     const render = () => renderer.render(scene, camera)
     const remember = () => {
       cameraPose.current = { position: camera.position.toArray(), target: controls.target.toArray(), zoom: camera.zoom }
+      fit()
       render()
     }
     controls.addEventListener('change', remember)
@@ -219,13 +260,9 @@ export default function AlienGardenScene({ plots, picked, onPick, asset }) {
     const draw = () => {
       const w = host.clientWidth, h = host.clientHeight
       if (!w || !h) return
-      const a = w / h
-      const halfHeight = Math.max(5.2 + (rows - 1) * .58, 8.2 / a)
-      camera.left = -halfHeight * a; camera.right = halfHeight * a
-      camera.top = halfHeight; camera.bottom = -halfHeight
-      camera.updateProjectionMatrix()
+      fit()
       renderer.setSize(w, h, false)
-      renderer.render(scene, camera)
+      render()
     }
     highlight.current = key => {
       for (const [plot, edge] of edges) edge.material = plot === key ? activeRim : rim
@@ -279,3 +316,4 @@ export default function AlienGardenScene({ plots, picked, onPick, asset }) {
     </div>
   </div>
 }
+
