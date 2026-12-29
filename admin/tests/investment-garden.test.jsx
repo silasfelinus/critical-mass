@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, expect, test } from 'vitest'
 import InvestmentGarden, { gardenBeds, sortGardenPlots } from '../src/components/InvestmentGarden'
 import FundPricePair from '../src/components/FundPricePair'
+import { gardenTheme, gardenZoom } from '../src/components/gardenArt.mjs'
 
 afterEach(cleanup)
 
@@ -113,4 +114,30 @@ test('unknown execution mode never displays either paper or live harvests', () =
   render(<InvestmentGarden celestial={{ bodies: [] }} dryRunFilled={paper} liveFills={live} />)
   fireEvent.click(screen.getByRole('button', { name: 'Harvested 0' }))
   expect(screen.getByText('Harvest details unavailable.')).toBeTruthy()
+})
+
+test('currency themes have distinct species without changing financial data', () => {
+  expect(gardenTheme('btc').name).toBe('Golden Grove')
+  expect(gardenTheme('DOGE').name).toBe('Coral Bloom Garden')
+  expect(gardenTheme('BTC').crystal).toBe(true)
+  expect(gardenTheme('DOGE').crystal).toBe(false)
+  expect(gardenTheme('ETH').colors).not.toEqual(gardenTheme('SOL').colors)
+  expect(gardenTheme('unknown')).toEqual(gardenTheme(undefined))
+  expect(gardenTheme('__proto__').name).toBe('Alien Conservatory')
+  expect(gardenZoom(.1)).toBe(.75)
+  expect(gardenZoom(4)).toBe(2.5)
+  render(<InvestmentGarden asset="DOGE" celestial={{ bodies: [body] }} currentPrice={1.5} quoteCurrency="USD" />)
+  expect(screen.getByText('Coral Bloom Garden · DOGE')).toBeTruthy()
+  expect(screen.getByText('Bought: 1 USD')).toBeTruthy()
+})
+
+test('harvest arrangement supports sale date and realized P/L, nulls last', () => {
+  const plots = [
+    { index: 0, key: 'loss', when: 100, pnl: -2 },
+    { index: 1, key: 'gain', when: 200, pnl: 3 },
+    { index: 2, key: 'missing', when: null, pnl: null },
+  ]
+  expect(sortGardenPlots(plots, 'harvest-date').map(p => p.key)).toEqual(['gain', 'loss', 'missing'])
+  expect(sortGardenPlots(plots, 'harvest-pnl').map(p => p.key)).toEqual(['gain', 'loss', 'missing'])
+  expect(sortGardenPlots(plots, 'planted').map(p => p.key)).toEqual(['loss', 'gain', 'missing'])
 })

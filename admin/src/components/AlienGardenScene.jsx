@@ -1,10 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { gardenTheme, gardenZoom } from './gardenArt.mjs'
 
-const colors = [0x62ffb7, 0x9edbff, 0xdf91ff, 0xffc16c, 0xf69bc8]
-
-export default function AlienGardenScene({ plots, picked, onPick }) {
+export default function AlienGardenScene({ plots, picked, onPick, asset }) {
+  const theme = gardenTheme(asset)
+  const colors = theme.colors
   const mount = useRef(null)
+  const cameraPose = useRef(null)
+  const cameraAction = useRef(null)
   const pick = useRef(onPick)
   const highlight = useRef(null)
   const latestPicked = useRef(picked)
@@ -32,7 +36,7 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
     renderer.setClearColor(0x100a27, 0)
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     host.appendChild(renderer.domElement)
-    scene.add(new THREE.HemisphereLight(0xe4dbff, 0x48244c, 2.15))
+    scene.add(new THREE.HemisphereLight(theme.canopy, 0x48244c, 2.15))
     const light = new THREE.DirectionalLight(0xaefaff, 2.7)
     light.position.set(-6, 9, 4)
     scene.add(light)
@@ -46,15 +50,18 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
     const ring = new THREE.TorusGeometry(1, .035, 5, 36)
     const material = (color, emissive = 0, intensity = 0) =>
       new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: intensity, roughness: .51, metalness: .22 })
-    const soil = material(0x31254a)
-    const rim = material(0x6b527f, 0x7433af, .34)
+    const soil = material(theme.soil)
+    const rim = material(theme.rim, theme.rim, .30)
     const activeRim = material(0xfdd694, 0xffb661, .65)
-    const stem = material(0x2d9f76, 0x245e51, .25)
+    const stem = material(theme.stem, theme.stem, .20)
     const goal = material(0xe6ad60, 0xfc9744, .46)
     const glass = colors.map(c => material(c, c, .22))
     const wilt = material(0xe57c51, 0xaf3f49, .24)
     const unknown = material(0xa1b1bf, 0x473454, .26)
-    const floor = material(0x1d153e)
+    const floor = material(theme.floor)
+    const pathStone = material(0x967b69, theme.rim, .14)
+    const water = material(theme.accent, theme.accent, .48)
+    const rail = material(theme.rim, theme.rim, .32)
     const mesh = (parent, geo, mat, x, y, z, sx, sy, sz) => {
       const m = new THREE.Mesh(geo, mat)
       m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m)
@@ -66,8 +73,39 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
     const rows = Math.max(1, Math.ceil(shapes.length / columns))
     const depth = Math.max(3.3, rows * spacing / 2 + .75)
     const hit = []
-    mesh(scene, round, floor, 0, -.39, 0, 6.4, .23, depth)
-    mesh(scene, round, rim, 0, -.51, 0, 6.34, .10, depth)
+    mesh(scene, round, floor, 0, -.39, 0, 6.5, .23, depth + .65)
+    mesh(scene, round, rim, 0, -.51, 0, 6.44, .10, depth + .65)
+    // All architecture and water are decorative; no financial data is encoded here.
+    for (let row = 0; row < rows + 1; row++) {
+      const z = (row - rows / 2) * spacing
+      for (let col = 0; col < 12; col++) {
+        mesh(scene, round, pathStone, (col - 5.5) * .76, -.23, z, .35, .055, .25)
+      }
+    }
+    for (const sign of [-1, 1]) {
+      const x = sign * 5.18
+      mesh(scene, round, rim, x, -.02, 0, .72, .38, .72)
+      mesh(scene, round, water, x, .19, 0, .60, .045, .60)
+      mesh(scene, round, rail, x, .41, 0, .16, .50, .16)
+      mesh(scene, sphere, water, x, .78, 0, .17, .32, .17)
+      for (let j = 0; j < 6; j++) {
+        const angle = j * Math.PI / 3
+        const droplets = mesh(scene, sphere, water, x + .34 * Math.cos(angle), .47, .34 * Math.sin(angle), .042, .18, .042)
+        droplets.rotation.z = .45 * Math.cos(angle)
+      }
+      for (const z of [-depth * .50, depth * .50]) {
+        mesh(scene, round, rail, x, .38, z, .13, 1.4, .13)
+        mesh(scene, crystal, activeRim, x, 1.18, z, .21, .33, .21)
+        const collar = mesh(scene, ring, rail, x, .94, z, .25, .25, .25)
+        collar.rotation.x = Math.PI / 2
+      }
+    }
+    // Delicate metal trellises frame the back rather than cover investable plots.
+    for (const x of [-3.7, 0, 3.7]) {
+      mesh(scene, ring, rail, x, 1.25, -depth * .82, 1.16, 1.23, 1.0)
+      for (const sign of [-1, 1]) mesh(scene, round, rail, x + sign * 1.13, .43, -depth * .82, .07, 1.24, .07)
+      mesh(scene, crystal, glass[2], x, 2.55, -depth * .82, .13, .24, .13)
+    }
     // Luminous boundary crystals are decorative and don't encode account data.
     for (let i = 0; i < 22; i++) {
       const theta = i / 22 * Math.PI * 2
@@ -110,13 +148,19 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
       if (loss) blossom.rotation.z = .65
       bed.add(blossom)
       blossom.scale.setScalar(breadth * (plot.harvested || plot.progress >= .25 ? 1 : .62))
-      for (let j = 0; j < 7; j++) {
-        const angle = j * Math.PI * 2 / 7
-        const petal = mesh(blossom, sphere, tone, Math.cos(angle) * .23, .02, Math.sin(angle) * .23, .26, .063, .095)
+      for (let j = 0; j < theme.petals; j++) {
+        const angle = j * Math.PI * 2 / theme.petals
+        const petal = mesh(blossom, theme.crystal ? crystal : sphere, tone, Math.cos(angle) * .23, .02, Math.sin(angle) * .23, .26, theme.crystal ? .115 : .083, .095)
         petal.rotation.y = -angle
         petal.rotation.z = .21
       }
       mesh(blossom, crystal, loss ? wilt : activeRim, 0, .12, 0, .12, .19, .12)
+      if (plot.harvested || plot.progress >= .75) {
+        for (let j = 0; j < 5; j++) {
+          const a = j * Math.PI * 2 / 5
+          mesh(blossom, theme.crystal ? crystal : sphere, loss ? wilt : tone, .33 * Math.cos(a), .13, .33 * Math.sin(a), .07, .13, .07)
+        }
+      }
       // Root gems depict historical constituent purchases, never separate orders.
       if (plot.position) {
         const count = Math.min(plot.purchaseCount, 24)
@@ -133,13 +177,50 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
         if (o.isMesh) { o.userData.plot = plot.key; if (o !== base) hit.push(o) }
       })
     })
-    camera.position.set(4.8, 10.5, 13.5)
-    camera.lookAt(0, .45, 0)
+    const controls = new OrbitControls(camera, renderer.domElement)
+    controls.enablePan = false
+    controls.enableDamping = false
+    controls.minPolarAngle = .18
+    controls.maxPolarAngle = Math.PI / 2.25
+    controls.minZoom = .75
+    controls.maxZoom = 2.5
+    const resetCamera = () => {
+      camera.position.set(4.8, 10.5, 13.5)
+      camera.zoom = 1
+      controls.target.set(0, .45, 0)
+      camera.updateProjectionMatrix()
+      controls.update()
+    }
+    if (cameraPose.current) {
+      camera.position.fromArray(cameraPose.current.position)
+      camera.zoom = gardenZoom(cameraPose.current.zoom)
+      controls.target.fromArray(cameraPose.current.target)
+      controls.update()
+    } else resetCamera()
+    const render = () => renderer.render(scene, camera)
+    const remember = () => {
+      cameraPose.current = { position: camera.position.toArray(), target: controls.target.toArray(), zoom: camera.zoom }
+      render()
+    }
+    controls.addEventListener('change', remember)
+    cameraAction.current = action => {
+      if (action === 'reset') resetCamera()
+      else if (action === 'in' || action === 'out') {
+        camera.zoom = gardenZoom(camera.zoom * (action === 'in' ? 1.2 : 1 / 1.2))
+        camera.updateProjectionMatrix()
+      } else {
+        const offset = camera.position.clone().sub(controls.target)
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), action === 'left' ? -.35 : .35)
+        camera.position.copy(controls.target).add(offset)
+      }
+      controls.update()
+      remember()
+    }
     const draw = () => {
       const w = host.clientWidth, h = host.clientHeight
       if (!w || !h) return
       const a = w / h
-      const halfHeight = Math.max(4.05 + (rows - 1) * .58, 7.15 / a)
+      const halfHeight = Math.max(5.2 + (rows - 1) * .58, 8.2 / a)
       camera.left = -halfHeight * a; camera.right = halfHeight * a
       camera.top = halfHeight; camera.bottom = -halfHeight
       camera.updateProjectionMatrix()
@@ -148,36 +229,53 @@ export default function AlienGardenScene({ plots, picked, onPick }) {
     }
     highlight.current = key => {
       for (const [plot, edge] of edges) edge.material = plot === key ? activeRim : rim
-      draw()
+      render()
     }
     const observer = new ResizeObserver(draw)
     observer.observe(host)
     const ray = new THREE.Raycaster()
+    let pointerStart = null
+    const startPointer = e => { pointerStart = [e.clientX, e.clientY] }
     const choose = e => {
+      if (pointerStart && Math.hypot(e.clientX - pointerStart[0], e.clientY - pointerStart[1]) > 6) return
       const b = renderer.domElement.getBoundingClientRect()
       ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), camera)
       const plot = ray.intersectObjects(hit, false)[0]?.object.userData.plot
       if (plot != null) pick.current(plot)
     }
     const lose = e => { e.preventDefault(); setUnavailable(true) }
+    renderer.domElement.addEventListener('pointerdown', startPointer)
     renderer.domElement.addEventListener('click', choose)
     renderer.domElement.addEventListener('webglcontextlost', lose)
     draw()
     return () => {
       observer.disconnect()
       highlight.current = null
+      cameraAction.current = null
+      controls.removeEventListener('change', remember)
+      controls.dispose()
+      renderer.domElement.removeEventListener('pointerdown', startPointer)
       renderer.domElement.removeEventListener('webglcontextlost', lose)
       renderer.domElement.removeEventListener('click', choose)
       renderer.forceContextLoss()
       renderer.domElement.remove()
       for (const geo of [sphere, crystal, round, ring]) geo.dispose()
-      for (const mat of [soil, rim, activeRim, stem, goal, ...glass, wilt, unknown, floor]) mat.dispose()
+      for (const mat of [soil, rim, activeRim, stem, goal, ...glass, wilt, unknown, floor, pathStone, water, rail]) mat.dispose()
       renderer.dispose()
     }
-  }, [shape, unavailable])
+  }, [shape, unavailable, theme, colors])
 
   if (unavailable || typeof window.WebGL2RenderingContext === 'undefined') {
     return <div className="garden-fallback" aria-hidden="true">{plots.map(p => <span key={p.key} style={{ '--bloom': '#' + colors[p.palette].toString(16), '--growth': (p.harvested ? p.size : p.progress ?? 0) }}>{p.index + 1}</span>)}</div>
   }
-  return <div ref={mount} className="garden-viewport" aria-hidden="true" />
+  return <div className="garden-scene">
+    <div ref={mount} className="garden-viewport" aria-hidden="true" />
+    <div className="garden-camera" role="group" aria-label="Garden camera">
+      <button type="button" aria-label="Orbit left" onClick={() => cameraAction.current?.('left')}>↶</button>
+      <button type="button" aria-label="Orbit right" onClick={() => cameraAction.current?.('right')}>↷</button>
+      <button type="button" aria-label="Zoom in" onClick={() => cameraAction.current?.('in')}>+</button>
+      <button type="button" aria-label="Zoom out" onClick={() => cameraAction.current?.('out')}>−</button>
+      <button type="button" onClick={() => cameraAction.current?.('reset')}>Reset view</button>
+    </div>
+  </div>
 }

@@ -2,18 +2,20 @@ import React, { lazy, Suspense, useMemo, useState } from 'react'
 import { deriveDryRunFillGroups, deriveRegimeFillGroups } from '../utils/regimeFillGroups.mjs'
 import { formatTimestamp } from './regime/regimeFormat'
 import { TIERS } from '../../../shared/celestial-tiers.mjs'
+import { gardenTheme } from './gardenArt.mjs'
 import './investmentGarden.css'
 
 const Scene = lazy(() => import('./AlienGardenScene'))
 const EMPTY = []
 const PAGE = 12
 const beds = ['Positions', 'Planted', 'Growing', 'Harvested']
+const harvestOptions = [['recorded', 'Recorded order'], ['harvest-date', 'Sold · newest first'], ['planted', 'Sold · oldest first'], ['harvest-pnl', 'Realized P/L · highest first']]
 const sortOptions = [['recorded', 'Recorded order'], ['planted', 'Planted · oldest first'], ['growth', 'Grown · highest first'], ['size', 'Size · largest first'], ['health', 'Health · highest first']]
 const tierNumber = tier => { const idx = TIERS.findIndex(t => t.name === tier); return idx < 0 ? null : idx + 1 }
 const timestamp = value => { if (value == null) return null; const n = typeof value === 'number' ? value : Date.parse(value); return Number.isFinite(n) ? n : null }
 const compare = (a, b, direction = 1) => a == null ? (b == null ? 0 : 1) : b == null ? -1 : direction * (a - b)
 export function sortGardenPlots(plots, sort) {
-  const fields = { planted: ['when', 1], growth: ['progress', -1], size: ['capital', -1], health: ['health', -1] }
+  const fields = { planted: ['when', 1], growth: ['progress', -1], size: ['capital', -1], health: ['health', -1], 'harvest-date': ['when', -1], 'harvest-pnl': ['pnl', -1] }
   const rule = fields[sort]
   if (!rule) return plots
   const [field, direction] = rule
@@ -70,7 +72,7 @@ export function gardenBeds(celestial, currentPrice, harvests) {
   }
   for (const { key, sell, buys } of harvests) {
     const pnl = number(sell.pnl ?? sell.bodyPnl ?? sell.satellitePnl)
-    groups.Harvested.push({ key, sell, buys, pnl, harvested: true, palette: paletteFor(key),
+    groups.Harvested.push({ key, sell, buys, pnl, when: time(sell), harvested: true, palette: paletteFor(key),
       size: pnl == null ? .1 : Math.min(1, Math.log1p(Math.abs(pnl)) / 4) })
   }
   for (const plots of Object.values(groups)) plots.forEach((plot, i) => { plot.index = i })
@@ -102,13 +104,15 @@ function PlotDetails({ plot, currency }) {
 }
 
 export default function InvestmentGarden({
-  celestial, currentPrice, quoteCurrency, isDryRun, liveFills = EMPTY, dryRunFilled = EMPTY, fillsUnavailable = false,
+  celestial, currentPrice, quoteCurrency, asset, isDryRun, liveFills = EMPTY, dryRunFilled = EMPTY, fillsUnavailable = false,
 }) {
   const [bed, setBed] = useState(null)
   const [index, setIndex] = useState(0)
   const [key, setKey] = useState(null)
   const [view, setView] = useState('3d')
   const [sort, setSort] = useState('recorded')
+  const [harvestSort, setHarvestSort] = useState('recorded')
+  const theme = gardenTheme(asset)
   const harvests = useMemo(() => (isDryRun === true ? deriveDryRunFillGroups(dryRunFilled) :
     isDryRun === false ? deriveRegimeFillGroups(liveFills) : { sellGroups: EMPTY }).sellGroups,
   [isDryRun, liveFills, dryRunFilled])
@@ -116,26 +120,26 @@ export default function InvestmentGarden({
   const active = bed ?? (groups.Positions.length ? 'Positions' : groups.Growing.length ? 'Growing' : groups.Planted.length ? 'Planted' : groups.Harvested.length ? 'Harvested' : 'Planted')
   const pages = Math.max(1, Math.ceil(groups[active].length / PAGE))
   const page = Math.min(index, pages - 1)
-  const plots = useMemo(() => sortGardenPlots(groups[active], sort).slice(page * PAGE, (page + 1) * PAGE), [groups, active, page, sort])
+  const plots = useMemo(() => sortGardenPlots(groups[active], active === 'Harvested' ? harvestSort : sort).slice(page * PAGE, (page + 1) * PAGE), [groups, active, page, sort, harvestSort])
   const picked = plots.find(plot => plot.key === key) ?? plots[0]
   const chooseBed = name => { setBed(name); setIndex(0); setKey(null) }
   const pickPlot = value => { setBed(active); setKey(value) }
 
-  return <section aria-label="Investment garden" className="alien-garden">
+  return <section aria-label="Investment garden" className="alien-garden" style={{ '--garden-accent': '#' + theme.accent.toString(16).padStart(6, '0'), '--garden-ground': '#' + theme.floor.toString(16).padStart(6, '0') }}>
     <header className="garden-heading">
-      <div><p className="garden-kicker">THE CONSERVATORY</p><h3>Investment Garden</h3></div>
+      <div><p className="garden-kicker">{theme.name}{asset ? ' · ' + asset : ''}</p><h3>Investment Garden</h3></div>
       <div className="garden-mode">{isDryRun === true ? 'Paper trading' : isDryRun === false ? 'Live trading' : 'Mode unavailable'}</div>
     </header>
     <div className="garden-controls">
       <div role="group" aria-label="Garden beds">{beds.map(name =>
         <button type="button" key={name} aria-pressed={active === name} onClick={() => chooseBed(name)}>{name} <span>{groups[name].length}</span></button>
       )}</div>
-      {active !== 'Harvested' && <label className="garden-sort">Arrange <select aria-label="Arrange plots" value={sort} onChange={e => { setSort(e.target.value); setIndex(0); setKey(null) }}>{sortOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+      <label className="garden-sort">Arrange <select aria-label="Arrange plots" value={active === 'Harvested' ? harvestSort : sort} onChange={e => { (active === 'Harvested' ? setHarvestSort : setSort)(e.target.value); setIndex(0); setKey(null) }}>{(active === 'Harvested' ? harvestOptions : sortOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <button type="button" className="garden-view" onClick={() => setView(view === '3d' ? 'list' : '3d')}>{view === '3d' ? 'List view' : '3D view'}</button>
     </div>
     {active === 'Harvested' && fillsUnavailable && <p role="status" className="garden-note">Unable to refresh live fills. Previously loaded records may be stale.</p>}
     {view === '3d' && <Suspense fallback={<div className="garden-viewport" aria-hidden="true" />}>
-      <Scene plots={plots} picked={picked?.key} onPick={pickPlot} />
+      <Scene asset={asset} plots={plots} picked={picked?.key} onPick={pickPlot} />
     </Suspense>}
     {!picked && <p className="garden-note">{active === 'Harvested'
       ? isDryRun == null || fillsUnavailable ? 'Harvest details unavailable.' : 'No completed sales in the available history.'

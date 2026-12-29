@@ -1,8 +1,8 @@
 .alien-garden {
-  --fern: #c6efc7;
+  --fern: var(--garden-accent, #c6efc7);
   color: #eee8f7;
   background: radial-gradient(ellipse at 67% 66%, #30204e 0, transparent 66%),
-    radial-gradient(ellipse at 14% 4%, #233e38 0, transparent 47%), #141227;
+    radial-gradient(ellipse at 14% 4%, #233e38 0, transparent 47%), var(--garden-ground, #141227);
   border: 1px solid #645675;
   border-radius: 1.15rem;
   padding: clamp(.8rem, 2vw, 1.5rem);
@@ -17,7 +17,7 @@
   min-height: 44px; border-radius: .55rem; background: #231c39; color: #f2eaf8;
   border: 1px solid #746485; padding: .2rem .65rem; font-weight: 600; font-size: .83rem;
 }
-.alien-garden button[aria-pressed="true"] { background: #c6efc7; border-color: #c6efc7; color: #1d3529; }
+.alien-garden button[aria-pressed="true"] { background: var(--fern); border-color: var(--fern); color: #1d3529; }
 .alien-garden button span { opacity: .86; margin-left: .15rem; }
 .alien-garden button:disabled { opacity: .45; }
 .alien-garden :is(button, select):focus-visible { outline: 2px solid #ffe1a3; outline-offset: 3px; }
@@ -41,3 +41,8 @@
 .garden-purchases { flex-basis: 100%; }
 .garden-purchases summary { cursor: pointer; padding: .4rem 0; color: #f4dda8; }
 .garden-purchases ul { max-height: 12rem; overflow-y: auto; padding-left: 1.2rem; list-style: disc; }
+
+.garden-scene { position: relative; }
+.garden-camera { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; margin-bottom: .6rem; }
+.garden-camera button { min-width: 44px; }
+.garden-kicker { text-transform: uppercase; }
