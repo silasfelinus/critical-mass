@@ -42,5 +42,9 @@ jobs:
       - name: Run admin render tests
         run: npm test --prefix admin
 
+      - name: Verify Investment Garden in headless Chrome
+        run: node tests/investment-garden-browser-smoke.js
+
       - name: Build admin UI
         run: npm run build
+

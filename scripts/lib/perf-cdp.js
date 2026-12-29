@@ -5,9 +5,18 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { stopChild } = require('./perf-browser-fixture');
+const { once } = require('node:events');
+// Standalone static browser fixtures must not import the gateway or engine.
+async function stopChild(child) {
+  if (!child || !child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const done = once(child, 'exit');
+  child.kill('SIGTERM');
+  const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
+  await done;
+  clearTimeout(timer);
+}
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function startChrome(executable = process.env.CM_PERF_CHROME) {
+async function startChrome(executable = process.env.CM_PERF_CHROME, extraArgs = []) {
   executable ||= ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(file => fs.existsSync(file));
   if (!executable || !fs.existsSync(executable)) throw new Error('Chrome unavailable; set CM_PERF_CHROME to an installed executable');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-perf-chrome-'));
@@ -22,7 +31,7 @@ async function startChrome(executable = process.env.CM_PERF_CHROME) {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   };
   try {
-    child = spawn(executable, ['--headless=new', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', 'about:blank'], { stdio: 'ignore', env: Object.fromEntries(['PATH', 'SystemRoot', 'TMPDIR'].filter(key => process.env[key]).map(key => [key, process.env[key]])) });
+    child = spawn(executable, ['--headless=new', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-sync', ...extraArgs, 'about:blank'], { stdio: 'ignore', env: Object.fromEntries(['PATH', 'SystemRoot', 'TMPDIR'].filter(key => process.env[key]).map(key => [key, process.env[key]])) });
     child.on('error', () => {});
     let port;
     for (let i = 0; i < 200; i++) {
@@ -69,3 +78,4 @@ async function startChrome(executable = process.env.CM_PERF_CHROME) {
   } catch (error) { await stop(); throw error; }
 }
 module.exports = { startChrome };
+
