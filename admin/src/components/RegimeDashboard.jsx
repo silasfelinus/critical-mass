@@ -103,6 +103,7 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
           <PlacementIntentsPanel placementIntents={placementIntents} asset={asset} exchange={exchange} pairQuery={pairQuery} addToast={addToast} fetchStatus={fetchStatus} fetchFills={fetchFills} />
           <FundPricePair asset={asset} price={market.lastPrice} average={position.avgCostBasis} quote={quoteCurrency} />
           <InvestmentGarden
+            asset={asset}
             celestial={status.celestial}
             currentPrice={market.lastPrice}
             quoteCurrency={quoteCurrency}
