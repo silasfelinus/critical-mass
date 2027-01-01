@@ -52,7 +52,7 @@ const BASE_CONFIG = {
 // loads deepMerge base+user. This is the exact arrangement that makes the
 // self-heal-on-disk impossible — the test pins the real contract: the save
 // succeeds and the dropped keys never enter the persisted user overrides.
-const setupFsMocks = (base) => {
+const setupFsMocks = (base, pilotMarker = null) => {
   let userData = null; // the user-override diff written by saveConfig
   configUtils._resetConfigCacheForTests();
 
@@ -64,7 +64,12 @@ const setupFsMocks = (base) => {
   mock.method(fs, 'readFileSync', (filePath) => {
     if (filePath === USER_CONFIG_FILE && userData !== null) return JSON.stringify(userData);
     if (filePath === BASE_CONFIG_FILE && base !== null) return JSON.stringify(base);
-    throw new Error(`ENOENT: ${filePath}`);
+    if (pilotMarker && path.basename(String(filePath)) === 'coinbase-live-pilot.json') return JSON.stringify(pilotMarker);
+    // Match real fs error semantics; missing marker permits initial setup,
+    // whereas permission or parse errors must fail closed.
+    const err = new Error(`ENOENT: ${filePath}`);
+    err.code = 'ENOENT';
+    throw err;
   });
   let mtime = 0;
   mock.method(fs, 'statSync', (filePath) => {
@@ -602,8 +607,8 @@ describe('PUT config-save boundary parity (#806)', () => {
   afterEach(() => mock.restoreAll());
 
   const registerRegimeRoutes = require('../src/routes/regime-routes');
-  const runSave = async (regimeOnly, flatUpdates, ipcResult = { success: true }) => {
-    const fsMocks = setupFsMocks(BASE_CONFIG);
+  const runSave = async (regimeOnly, flatUpdates, ipcResult = { success: true }, pilotMarker = null) => {
+    const fsMocks = setupFsMocks(BASE_CONFIG, pilotMarker);
     const calls = [];
     const request = async (operation, payload, exchange, pair) => {
       calls.push({ operation, payload, exchange, pair, disk: fsMocks.user() });
@@ -667,6 +672,26 @@ describe('PUT config-save boundary parity (#806)', () => {
       assert.deepEqual(full.saved, regime.saved);
     });
   }
+
+  it('rejects verified pilot expansion and product changes before either transport writes or applies', async () => {
+    const marker = { version: 1, productId: 'BTC-USDC',
+      portfolioId: '11111111-1111-4111-8111-111111111111', principal: 100, ceiling: 80 };
+    for (const updates of [{ depositedCapital: 200 }, { fixedDeploymentLimit: 90 }, { fixedDeploymentLimit: 0 },
+      { productId: 'BTC-USD' }, { livePilotPortfolioId: '' }]) {
+      for (const regimeOnly of [false, true]) {
+        const result = await runSave(regimeOnly, updates, { success: true }, marker);
+        assert.equal(result.res.statusCode, 400, JSON.stringify(result.res.body));
+        assert.match(result.res.body.error, /Verified live pilot/);
+        assert.equal(result.written, null);
+        assert.deepEqual(result.calls, []);
+      }
+    }
+    for (const regimeOnly of [false, true]) {
+      const result = await runSave(regimeOnly, { fixedDeploymentLimit: 70 }, { success: true }, marker);
+      assert.equal(result.res.statusCode, 200, JSON.stringify(result.res.body));
+      assert.equal(result.calls.length, 1);
+    }
+  });
 
   it('returns the saved config with persisted/applied status when IPC rejects', async () => {
     const updates = { dryRun: false, productId: 'BTC-USD', baseSizeUsdc: 25 };
