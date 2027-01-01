@@ -230,7 +230,9 @@ function PositionCard({ position, apy, market, celestial, config, asset, isDryRu
               {isDryRun ? 'Paper capital' : 'Recorded principal'}: ${(apy.depositedCapital ?? apy.originalCapital ?? apy.initialCapital ?? 0).toLocaleString()}
             </span>
             <span className="text-green-400">Max: ${(apy.maxUsdcDeployed || apy.currentCapital)?.toLocaleString()}</span>
-            <CapitalAdjust apy={apy} exchange={exchange} pairQuery={pairQuery} fetchConfig={fetchConfig} fetchStatus={fetchStatus} addToast={addToast} />
+            {exchange === 'coinbase' && config?.livePilotPortfolioId ?
+              <span title="Internal strategy headroom; not verified wallet cash. Use Expand Garden to review expansion.">Strategy headroom: ${apy.availableCapital?.toLocaleString()} (locked)</span> :
+              <CapitalAdjust apy={apy} exchange={exchange} pairQuery={pairQuery} fetchConfig={fetchConfig} fetchStatus={fetchStatus} addToast={addToast} />}
             <span>Running: {apy.elapsedDays?.toFixed(1)}d</span>
             <span>{apy.cyclesPerDay?.toFixed(1)} cycles/day</span>
           </div>

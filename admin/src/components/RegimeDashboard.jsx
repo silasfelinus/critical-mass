@@ -32,6 +32,7 @@ import useDcaConversion from './regime/useDcaConversion'
 import useRegimeDashboardActions from './regime/useRegimeDashboardActions'
 
 import InvestmentGarden from './InvestmentGarden'
+import GardenExpansionReview from './regime/GardenExpansionReview'
 import FundPricePair from './FundPricePair'
 const EMPTY_BODIES = []
 
@@ -112,6 +113,10 @@ function RegimeDashboard({ exchange = 'coinbase', pair }) {
             dryRunFilled={dryRunState?.filledOrders}
             fillsUnavailable={status.isDryRun === false && fillsUnavailable}
           />
+          {exchange === 'coinbase' && config?.livePilotPortfolioId && (
+            <GardenExpansionReview key={config.productId + ':' + config.depositedCapital + ':' + config.fixedDeploymentLimit}
+              config={config} quoteCurrency={quoteCurrency} isDryRun={isDryRun} pendingOrdersList={pendingOrdersList} />
+          )}
           <details className="rounded-lg border border-gray-700 bg-gray-800/60">
             <summary className="min-h-11 cursor-pointer px-4 py-3 font-medium">Position, charts &amp; strategy</summary>
             <div className="space-y-3 px-3 pb-3">
