@@ -681,7 +681,7 @@ describe('PUT config-save boundary parity (#806)', () => {
       for (const regimeOnly of [false, true]) {
         const result = await runSave(regimeOnly, updates, { success: true }, marker);
         assert.equal(result.res.statusCode, 400, JSON.stringify(result.res.body));
-        assert.match(result.res.body.error, /Verified live pilot/);
+        assert.match(result.res.body.error ?? result.res.body.errors?.join('; '), /Verified live pilot/);
         assert.equal(result.written, null);
         assert.deepEqual(result.calls, []);
       }
