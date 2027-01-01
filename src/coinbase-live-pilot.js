@@ -73,4 +73,33 @@ async function verifyCoinbaseLivePilot({ adapter, config, productId, markerPath,
   }
 }
 
-module.exports = { verifyCoinbaseLivePilot, UUID };
+
+// Generic config saves cannot amend a verified pilot's authorization record.
+// Missing record permits initial setup; corrupt/unreadable records fail closed.
+const PILOT_CONFIG_FIELDS = ['productId', 'livePilotPortfolioId', 'depositedCapital', 'fixedDeploymentLimit'];
+const hasPilotConfigFields = updates => PILOT_CONFIG_FIELDS.some(field => Object.hasOwn(updates, field));
+function validatePilotConfigUpdate(markerPath, updates) {
+  if (!hasPilotConfigFields(updates)) return null;
+  let marker;
+  try { marker = JSON.parse(fs.readFileSync(markerPath, 'utf8')); }
+  catch (err) {
+    if (err.code === 'ENOENT') return null;
+    return 'Live pilot configuration blocked: verification record is unreadable.';
+  }
+  if (marker?.version !== 1 || typeof marker.productId !== 'string' || !marker.productId ||
+      !UUID.test(marker.portfolioId || '') || !validAmount(marker.principal) || marker.principal <= 0 ||
+      !validAmount(marker.ceiling) || marker.ceiling <= 0 || marker.ceiling > marker.principal) {
+    return 'Live pilot configuration blocked: verification record is invalid.';
+  }
+  const has = field => Object.hasOwn(updates, field);
+  const conflicts =
+    (has('productId') && updates.productId !== marker.productId) ||
+    (has('livePilotPortfolioId') && !sameId(updates.livePilotPortfolioId, marker.portfolioId)) ||
+    (has('depositedCapital') && (!validAmount(updates.depositedCapital) ||
+      Math.abs(updates.depositedCapital - marker.principal) > 0.000001)) ||
+    (has('fixedDeploymentLimit') && (!validAmount(updates.fixedDeploymentLimit) ||
+      updates.fixedDeploymentLimit <= 0 || updates.fixedDeploymentLimit > marker.ceiling));
+  return conflicts ? 'Verified live pilot capital or identity cannot be changed through Config. Use Expand Garden to review requirements; no expansion is authorized here.' : null;
+}
+
+module.exports = { verifyCoinbaseLivePilot, validatePilotConfigUpdate, hasPilotConfigFields, UUID };

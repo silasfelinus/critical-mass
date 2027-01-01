@@ -6,6 +6,9 @@
 const {
   getRegimeConfig, getFundConfig, updateFundConfig, productIdMatchesPair,
 } = require('../config-utils');
+const path = require('node:path');
+const { resolveFundDataDir } = require('../migration');
+const { validatePilotConfigUpdate, hasPilotConfigFields } = require('../coinbase-live-pilot');
 const { IPC_CHANNELS } = require('../ipc/ipc-protocol');
 const { validateAndSanitizeRegimeConfig } = require('../config-validator');
 
@@ -75,6 +78,11 @@ const prepareConfigUpdate = ({
   const engineUpdates = { ...regimeUpdates };
   for (const field of FUND_LEVEL_FIELDS) {
     if (field in fundUpdates) engineUpdates[field] = fundUpdates[field];
+  }
+  if (exchange === 'coinbase' && hasPilotConfigFields(engineUpdates)) {
+    const error = validatePilotConfigUpdate(
+      path.join(resolveFundDataDir(exchange, pair), 'coinbase-live-pilot.json'), engineUpdates);
+    if (error) return { valid: false, errors: [error] };
   }
   return { valid: true, errors: [], fullConfig, fundUpdates, regimeUpdates, droppedKeys, engineUpdates };
 };
